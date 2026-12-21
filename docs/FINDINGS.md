@@ -29,7 +29,7 @@ Melody and tone (section 3), against the real speaker:
 
 Before trimming, the recordings matched v1's published scores (CER 0.049, WER 0.240, UTMOS 3.81,
 DNSMOS 3.25). In short:
-* **OmniVoice** (zero-shot, not trained on Manipuri by us) is the clearest and most natural, with no
+* **OmniVoice** (zero-shot, not fine-tuned by us) is the clearest and most natural, with no
   bad clips. Its tones are weaker than the real speaker's, and its syllable melody agrees with the
   real speaker only as much as another person's would (section 4).
 * **v1** has the best tone and melody, but 17 % of its clips sound clearly worse than they should,
