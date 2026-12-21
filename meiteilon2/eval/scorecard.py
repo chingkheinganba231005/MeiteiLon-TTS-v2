@@ -144,6 +144,13 @@ def summarize(rows: list[dict], ref_rows: list[dict] | None = None) -> dict:
     return out
 
 
+def _save(results: dict, out: Path) -> None:
+    """Write next to the target, then rename: a killed run leaves the last complete file."""
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(out)
+
+
 def score(items: list[dict], systems: list[tuple[str, Path]], out: Path, ref_dir: Path | None,
           threads: int = 2, stt: bool = True, ref_system: str = "recordings") -> dict:
     results = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
@@ -163,10 +170,10 @@ def score(items: list[dict], systems: list[tuple[str, Path]], out: Path, ref_dir
                 ref = x if rp.resolve() == path.resolve() else read16(rp)
             res["rows"].append(score_clip(judges, it, x, ref))
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+            _save(results, out)
         print(name, len(res["rows"]), "clips", flush=True)
     resummarize(results, ref_system)
-    out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    _save(results, out)
     return results
 
 
