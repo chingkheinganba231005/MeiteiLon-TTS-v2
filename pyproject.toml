@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-eval = ["onnxruntime>=1.17", "onnx-asr>=0.13", "praat-parselmouth>=0.4.3", "librosa>=0.10", "soxr>=0.3", "torch>=2.3"]
+eval = ["onnxruntime>=1.17", "onnx-asr>=0.13", "praat-parselmouth>=0.4.3", "librosa>=0.10", "soxr>=0.3", "torch>=2.3", "pyworld>=0.3.4", "openpyxl>=3.1"]
 dev = ["pytest>=7.4", "pyflakes>=3.0"]
 
 [tool.setuptools.packages.find]

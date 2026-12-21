@@ -40,6 +40,8 @@ Meitei Mayek text
 
 In plain words: v1 is the **clearest** Manipuri TTS and follows a native speaker's **melody** best. It is **not the most natural-sounding**: UTMOS 3.36 against 3.81 for the real recordings. The vocoder is not to blame (it loses almost nothing: 3.80), so the gap is in what the acoustic model produces.
 
+**Update:** with every clip trimmed the same way, OmniVoice is clearer than v1 to both recognizers ([FINDINGS.md](FINDINGS.md), sections 1 and 2). v1 still follows the melody best.
+
 Tone: synthesized syllables land in the same tone class as the recording 79.5% of the time (ceiling 98.6%).
 
 ---
