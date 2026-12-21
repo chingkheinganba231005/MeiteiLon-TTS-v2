@@ -195,3 +195,25 @@ the IndicVoices sets is optimistic; on Rasa and IndicTTS it is a fair check of t
   They are still the only source of many speakers and of real unscripted speech, so v2 uses
   them only with a recording-quality label the model is conditioned on (and generates with the
   clean label), and checks on the scorecard that the clean voices do not get worse.
+
+## 7. How long a sentence lasts: a better rule than OmniVoice's
+
+OmniVoice fixes the length of a sentence before it speaks: character weights times the speed of one
+reference clip. Fine-tuning cannot change that rule. It makes most sentences too short, and it is why
+OmniVoice loses to v1 on speaking time (0.87 against 1.01 on the 40 sentences).
+
+`meiteilon2/omni/length.py` predicts the length from the syllable parser instead (a weight per
+consonant, vowel, off-glide, coda, word and pause; a speed per speaker and style), fitted on 23,401
+Rasa training clips whose text is in no test set. Against the real length on the 300 held-out
+sentences:
+
+| | median ratio | average error | within 10 % |
+|---|---|---|---|
+| OmniVoice's rule | 0.92 | 11.8 % | 48 % |
+| v1 (its produced audio) | 0.97 | 9.4 % | 65 % |
+| length model, speaker and style known | **1.00** | **8.2 %** | **69 %** |
+| length model, speaker only | 1.01 | 10.5 % | 56 % |
+
+It needs the style: speaking speed differs between conversation, news and book reading, and without
+the style the model is worse than v1. This is the length only; how the time is shared between the
+words is still up to the speech model.
