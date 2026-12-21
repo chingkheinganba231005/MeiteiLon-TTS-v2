@@ -80,10 +80,27 @@ takes tones as input), same seed, on the 40 sentences, both scored against the r
 
 Most v1 clips sound clean, but some sound as if recorded through a poor microphone.
 
-* The vocoder is not the cause on its own: the recordings through v1's vocoder score UTMOS 3.80
-  against 3.81 (v1's benchmark). The decoder's spectrograms are the suspect.
 * It is a tail, not the average: 7 of 40 v1 clips score UTMOS below 3.0 (recordings 3, OmniVoice
   0), and the worst sit up to 1.3 below their own recording.
+* **Not the vocoder.** The recordings through v1's vocoder score UTMOS 3.80 against 3.81 (v1's
+  benchmark, full precision). The half-precision copy in the web demo and the apps, on 16 of
+  the recordings, loses 0.035 on average (one clip lost 0.45).
+* **Three kinds of bad clip.** Each of three sentences was spoken 6 times by v1 (ONNX, 32 steps)
+  with different random seeds:
 
-Next: the 4 worst and 2 typical sentences, 6 seeds each, at 16 steps (the apps) and 32 (v1's
-tuned setting), to see whether the fuzz follows the sentence or the random draw.
+| sentence | UTMOS over 6 seeds | mean | recording | kind |
+|---|---|---|---|---|
+| MNI_M_UMANG_00036 | 2.46 to 3.13 | 2.79 | 3.89 | the text: bad every time |
+| MNI_F_WIKI_01066 | 2.76 to 3.66 | 3.10 | 4.20 | the text: bad most of the time |
+| MNI_F_BOOK_00922 | 3.45 to 4.25 | 3.86 | 4.34 | the random draw: the listening-test clip (3.11) was unlucky |
+
+1. **A text bug.** MNI_M_UMANG_00036 is full of dotted abbreviations (ꯑꯥꯏ.ꯗꯤ., ꯏ.ꯑꯦꯐ.ꯄꯤ.ꯑꯣ.). v1's
+   normalizer read every dot as a full stop, so each letter was spoken as a sentence of its own,
+   with a pause after it. 13 of 340 Rasa test sentences have such abbreviations. Fixed in the v2
+   frontend: dots inside a chain of Meetei Mayek letters are word boundaries (the Meetei full stop
+   is ꯫).
+2. **Text unlike the training data.** MNI_F_WIKI_01066 is full of English loanwords with
+   consonant clusters (ꯃꯥꯎꯟꯇꯦꯟ ꯏꯟꯁꯇꯤꯇ꯭ꯌꯨꯠ, ꯂꯤꯊꯤꯌꯝ ꯑꯥꯢꯌꯟ, ꯕꯦꯇ꯭ꯔꯤ). Two voices and 51 h of
+   Rasa do not cover them well; v2's training set adds 450 h with many speakers.
+3. **The random draw.** For the same sentence, UTMOS varies by about 0.3 (standard deviation)
+   from seed to seed. Any sentence can come out worse than it should.
