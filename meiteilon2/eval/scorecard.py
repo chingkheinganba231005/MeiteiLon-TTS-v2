@@ -15,6 +15,7 @@ outside Rasa has no recording).
 | cer, wer | intelligibility, judge 1 | AI4Bharat IndicConformer Manipuri (as in v1's benchmark) |
 | cer_stt, wer_stt | intelligibility, judge 2 | MeiteiLon STT, greedy CTC, no language model |
 | utmos | predicted naturalness (1-5) | UTMOS22 strong |
+| utmos_p10, bad_clips | the low tail: 10th percentile, and share of clips under UTMOS 3.0 (v1's "fuzzy" clips sit here) | |
 | dnsmos_ovrl | audio quality (1-5) | DNSMOS P.835 |
 | f0_corr, f0_rmse_cents | melody against the real speaker | Praat F0, DTW on MFCCs (v1's measure) |
 | dur_ratio | speaking time over the recording's | |
@@ -126,9 +127,12 @@ def summarize(rows: list[dict], ref_rows: list[dict] | None = None) -> dict:
     def mean(k):
         v = [r[k] for r in rows if k in r and r[k] == r[k]]
         return float(np.mean(v)) if v else float("nan")
+    u = [r["utmos"] for r in rows if r.get("utmos") == r.get("utmos") and "utmos" in r]
     out = {"n": len(rows), "cer": pooled("char_errors", "chars"), "wer": pooled("word_errors", "words"),
            "utmos": mean("utmos"), "dnsmos_ovrl": mean("ovrl"), "f0_corr": mean("f0_corr"),
-           "f0_rmse_cents": mean("f0_rmse_cents")}
+           "f0_rmse_cents": mean("f0_rmse_cents"),
+           "utmos_p10": float(np.percentile(u, 10)) if u else float("nan"),
+           "bad_clips": float(np.mean(np.array(u) < 3.0)) if u else float("nan")}
     if any("char_errors_stt" in r for r in rows):
         out["cer_stt"] = pooled("char_errors_stt", "chars")
         out["wer_stt"] = pooled("word_errors_stt", "words")
@@ -174,7 +178,8 @@ def resummarize(results: dict, ref_system: str = "recordings") -> None:
 def table(results: dict) -> str:
     cols = [("n", "n", "{:d}"), ("cer", "CER ↓", "{:.3f}"), ("wer", "WER ↓", "{:.3f}"),
             ("cer_stt", "CER (STT) ↓", "{:.3f}"), ("wer_stt", "WER (STT) ↓", "{:.3f}"),
-            ("utmos", "UTMOS ↑", "{:.2f}"), ("dnsmos_ovrl", "DNSMOS ↑", "{:.2f}"),
+            ("utmos", "UTMOS ↑", "{:.2f}"), ("utmos_p10", "UTMOS p10 ↑", "{:.2f}"),
+            ("bad_clips", "clips < 3.0 ↓", "{:.2f}"), ("dnsmos_ovrl", "DNSMOS ↑", "{:.2f}"),
             ("f0_corr", "pitch corr ↑", "{:.3f}"), ("f0_rmse_cents", "pitch RMSE ↓", "{:.0f}"),
             ("dur_ratio", "time / rec.", "{:.2f}"), ("tone_auc", "tone AUC ↑", "{:.3f}"),
             ("tone_gap_st", "tone gap st", "{:.2f}"), ("syl_height_corr", "syl. height corr ↑", "{:.3f}"),

@@ -3,20 +3,37 @@
 A running log of what was measured, on what, and what it changed. Everything here ran on a CPU
 with real data. Newest sections at the bottom.
 
-## 1. The scorecard, checked against v1's own numbers
+## 1. The scorecard on the 40 listening-test sentences
 
-The 40 listening-test sentences (`benchmark/rasa40.json`, Rasa test recordings, 20 female and 20
-male), as the listening-test clips (`scripts/site_clips.py`):
+`benchmark/scorecard_rasa40.json`: the 40 listening-test sentences (Rasa test recordings, 20
+female and 20 male), as the listening-test clips (`scripts/site_clips.py`). Recognizers hear every
+clip with its silent edges trimmed (section 2).
 
-| system | CER | WER | CER (STT) | WER (STT) | UTMOS | DNSMOS | pitch corr | pitch RMSE | time / rec. |
+| system | CER | WER | CER (STT) | WER (STT) | UTMOS | UTMOS p10 | clips < 3.0 | DNSMOS | time / rec. |
 |---|---|---|---|---|---|---|---|---|---|
-| recordings | 0.050 | 0.247 | 0.046 | 0.228 | 3.79 | 3.24 | | | 1.00 |
-| v1 | 0.051 | 0.235 | 0.050 | 0.252 | 3.41 | 3.26 | 0.685 | 245 | 1.01 |
-| OmniVoice | 0.060 | 0.213 | 0.032 | 0.180 | 3.91 | 3.41 | 0.448 | 335 | 0.87 |
-| Parler | 0.181 | 0.439 | 0.176 | 0.398 | 2.87 | 3.21 | 0.311 | 343 | 1.13 |
-| FastPitch | 0.071 | 0.261 | 0.077 | 0.281 | 2.36 | 3.08 | 0.358 | 327 | 1.09 |
+| recordings | 0.047 | 0.233 | 0.045 | 0.233 | 3.79 | 3.21 | 7 % | 3.24 | 1.00 |
+| v1 | 0.049 | 0.228 | 0.049 | 0.242 | 3.41 | 2.87 | 17 % | 3.26 | 1.01 |
+| OmniVoice | **0.039** | **0.189** | **0.031** | **0.165** | **3.91** | **3.39** | **0 %** | **3.41** | 0.87 |
+| FastPitch | 0.073 | 0.264 | 0.075 | 0.278 | 2.36 | 1.91 | 95 % | 3.08 | 1.09 |
+| Parler | 0.184 | 0.436 | 0.180 | 0.412 | 2.87 | 1.93 | 57 % | 3.21 | 1.13 |
 
-The recordings match v1's published scores (CER 0.049, WER 0.240, UTMOS 3.81, DNSMOS 3.25).
+Melody and tone (section 3), against the real speaker:
+
+| system | pitch corr | pitch RMSE (cents) | tone AUC | tone gap (st) | syllable height corr | syllable contour RMSE (st) | pitch movement (st) |
+|---|---|---|---|---|---|---|---|
+| recordings | | | 0.700 | 2.01 | | | 3.58 |
+| v1 | **0.685** | **245** | **0.746** | **2.03** | **0.555** | **3.00** | 2.97 |
+| OmniVoice | 0.448 | 335 | 0.667 | 1.55 | 0.347 | 3.76 | **3.43** |
+| FastPitch | 0.358 | 327 | 0.679 | 1.19 | 0.254 | 3.47 | 2.11 |
+| Parler | 0.311 | 343 | 0.619 | 0.93 | 0.184 | 3.70 | 2.63 |
+
+Before trimming, the recordings matched v1's published scores (CER 0.049, WER 0.240, UTMOS 3.81,
+DNSMOS 3.25). In short:
+* **OmniVoice** (zero-shot, not trained on Manipuri by us) is the clearest and most natural, with no
+  bad clips. Its tones are weaker than the real speaker's, and its syllable melody agrees with the
+  real speaker only as much as another person's would (section 4).
+* **v1** has the best tone and melody, but 17 % of its clips sound clearly worse than they should,
+  and its melody is flatter than the speaker's.
 
 ## 2. IndicConformer drops first words after silence
 
