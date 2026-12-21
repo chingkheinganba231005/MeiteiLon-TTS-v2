@@ -44,6 +44,8 @@ def main() -> None:
     ap.add_argument("--jobs", type=int, default=1, help="parallel CPU workers, one thread each")
     ap.add_argument("--num_step", type=int, default=32)
     ap.add_argument("--guidance", type=float, default=2.0)
+    ap.add_argument("--class_temperature", type=float, default=0.0,
+                    help="0 (OmniVoice's default) always takes the likeliest token; above 0 draws from the likeliest 10 %%")
     ap.add_argument("--length_model", help="assets/length_model.json; default: OmniVoice's own rule")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
@@ -78,7 +80,8 @@ def main() -> None:
                 wav = model.generate(text=frontend_text(it["text"]), language="mni",
                                      voice_clone_prompt=prompts[it["speaker"]],
                                      duration=length(it["text"], it["speaker"], it.get("style", "")) if length else None,
-                                     num_step=a.num_step, guidance_scale=a.guidance)[0]
+                                     num_step=a.num_step, guidance_scale=a.guidance,
+                                     class_temperature=a.class_temperature)[0]
             tmp = path.with_name(path.stem + ".part.wav")
             sf.write(tmp, np.asarray(wav, np.float32), model.sampling_rate)
             tmp.replace(path)

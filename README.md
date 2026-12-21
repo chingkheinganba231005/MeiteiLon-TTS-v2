@@ -74,6 +74,7 @@ So there are about 72 clean hours from 4 voices. The IndicVoices sets have the m
 ## Results so far
 
 - **Sentence length.** OmniVoice decides how long a sentence lasts with a fixed rule, and it is usually too short. A small model built on the Manipuri syllable parser and fitted on 23,401 real clips is closer. Average error on 300 held-out sentences: **8.2 %**, against 9.4 % for v1 and 11.8 % for OmniVoice's rule. It has to know the speaking style; without it the error is 10.5 %.
+- **First training trial of OmniVoice.** After 54 minutes on a CPU with 34 minutes of speech, the loss on unheard clips went down (4.16 to 4.01). The scorecard did not improve: clarity and naturalness stayed about the same, and the melody became flatter. The cause of the flat melody is being worked on before any GPU run.
 - **A tone score that works on any system.** It finds the syllables in the audio itself, so v1, v2 and other systems can be compared. Its syllable starts are within 19 ms of the true position (median).
 - **Fairer clarity scores.** One recognizer drops the first words of clips that start with silence, which had made other systems look worse than they are in v1's benchmark. Every clip is now trimmed the same way.
 
@@ -85,7 +86,7 @@ Every measurement, with its method, is in [docs/FINDINGS.md](docs/FINDINGS.md).
 |---|---|---|
 | 1 | Scorecard and listening test | scorecard works; listening test built, not online yet |
 | 2 | Data: survey, cleaning, quality labels | survey done |
-| 3 | Choose the base model: OmniVoice, F5-TTS or CosyVoice | OmniVoice trial on CPU running |
+| 3 | Choose the base model: OmniVoice, F5-TTS or CosyVoice | OmniVoice: first CPU trial done, melody not good enough yet |
 | 4 | Main training: all data, tone, emotion, paragraphs | |
 | 5 | Phone version that runs offline | |
 | 6 | Voice cloning, with consent and a watermark | |

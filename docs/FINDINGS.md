@@ -217,3 +217,45 @@ sentences:
 It needs the style: speaking speed differs between conversation, news and book reading, and without
 the style the model is worse than v1. This is the length only; how the time is shared between the
 words is still up to the speech model.
+
+## 8. OmniVoice trained on a little Rasa speech (CPU trial 1)
+
+The whole pipeline, end to end on a CPU: 320 Rasa clips (34 minutes, 2 voices, no emotional styles), 150 steps
+in 54 minutes, learning rate 2e-5, all weights trained. Then 40 sentences spoken by OmniVoice before and after,
+with the same settings for both (16 steps, the length model of section 7, the same seeds). Rows in
+`benchmark/scorecard_trial1.json`.
+
+**Held-out loss went down at every level.** 30 clips the model never saw, the same masks for both:
+
+| audio hidden | before | after |
+|---|---|---|
+| 30 % | 2.967 | 2.882 |
+| 60 % | 4.055 | 3.918 |
+| 90 % | 5.453 | 5.220 |
+| mean | 4.158 | 4.007 |
+
+**The speech itself is about the same, and flatter:**
+
+| | recordings | v1 | before | after |
+|---|---|---|---|---|
+| CER / CER (STT) | 0.047 / 0.045 | 0.049 / 0.049 | 0.035 / 0.034 | 0.040 / 0.035 |
+| WER / WER (STT) | 0.233 / 0.233 | 0.228 / 0.242 | 0.182 / 0.189 | 0.192 / 0.189 |
+| UTMOS / low tenth | 3.79 / 3.21 | 3.41 / 2.87 | 3.87 / 3.45 | 3.89 / 3.57 |
+| DNSMOS | 3.24 | 3.26 | 3.38 | 3.37 |
+| pitch correlation | | 0.685 | 0.384 | 0.376 |
+| syllable height correlation | | 0.555 | 0.306 | 0.299 |
+| tone gap (st) | 2.01 | 2.03 | 1.60 | 1.36 |
+| pitch movement (st) | 3.58 | 2.97 | 3.24 | 2.82 |
+| time / recording | 1.00 | 1.01 | 0.96 | 0.97 |
+
+* Before against after, one line is a sure difference (pitch movement, worse); the other 16 are too close to call.
+* The length model works in speech, not only on paper: speaking time goes from 0.87 with OmniVoice's rule to
+  0.96, with no training.
+* **The trained model is flatter than the clips it learned from**, so the data alone does not explain it.
+  Pitch movement (whole clips): female 2.63 st in the training clips, 3.04 before, 2.08 after; male 3.19, 2.85, 2.63.
+* A likely cause: OmniVoice always takes the single likeliest token at each step (`class_temperature` 0). Where
+  the melody is uncertain, that gives the middle one every time.
+
+**No GPU run on this evidence.** The rule asks for a better scorecard, and the loss is the only thing that clearly
+improved. To be settled on the CPU first: drawing tokens instead of always taking the likeliest (running), and
+telling the model the speaking style and the tones.
