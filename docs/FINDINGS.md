@@ -106,7 +106,7 @@ against the real speaker (`python -m meiteilon2.eval.tone`; semitones; ≠ marks
   so this is heard in almost every word.
 * **No lift before a comma.** The real speaker keeps the pitch up before a comma (+0.5 above the
   neighbours), signalling that more is coming; v1 drops it (−0.2).
-* **Everything is squeezed.** v1's syllable features vary 20 to 27 % less than the real speaker's
+* **Everything is squeezed.** v1's syllable features vary 17 to 27 % less than the real speaker's
   (standard deviation of height 2.26 against 2.85, slope 4.13 against 4.97, curvature 9.0
   against 12.3).
 
