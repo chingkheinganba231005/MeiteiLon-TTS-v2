@@ -10,7 +10,7 @@ topic, 38 % conversation, 14 % reading), and Rasa adds conversation, commands an
 **The rule for v2: better than v1 and Omnivoice at everything.** A v2 that sounds more natural or has better
 tone but is harder to understand is not done. v2 ships only when, against v1 and Omnivoice on the same
 sentences, on every test set (rasa40, rasa300, flores60, conv40, para12):
-- every line of the scorecard is better than v1's: CER and WER from both recognizers,
+- every line of the scorecard is better than v1's and Omnivoice's: CER and WER from both recognizers,
   naturalness (mean, low tail and share of bad clips), audio quality, melody against the real
   speaker, tone, pitch movement, melody by position, speaking rate;
 - no line is worse by the paired test (`python -m meiteilon2.eval.scorecard gate`); a tie is
