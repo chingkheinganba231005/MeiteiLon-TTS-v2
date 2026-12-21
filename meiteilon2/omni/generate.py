@@ -30,6 +30,7 @@ def main() -> None:
     import torch
     from omnivoice import OmniVoice
 
+    from .labels import allow_free_labels, label
     from .prepare_rasa import frontend_text
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -47,6 +48,7 @@ def main() -> None:
     ap.add_argument("--class_temperature", type=float, default=0.0,
                     help="0 (OmniVoice's default) always takes the likeliest token; above 0 draws from the likeliest 10 %%")
     ap.add_argument("--length_model", help="assets/length_model.json; default: OmniVoice's own rule")
+    ap.add_argument("--style_labels", action="store_true", help="tell the model the speaker and style (omni/labels.py)")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
 
@@ -58,6 +60,8 @@ def main() -> None:
         tok_dir.symlink_to(Path(a.audio_tokenizer).resolve(), target_is_directory=True)
     model = OmniVoice.from_pretrained(str(model_dir), device_map="cpu", dtype=torch.float32)
     model.eval()
+    if a.style_labels:
+        allow_free_labels()
     refs = json.loads((a.refs_dir / "refs.json").read_text(encoding="utf-8"))
     prompts = {spk: model.create_voice_clone_prompt(ref_audio=str(a.refs_dir / r["wav"]), ref_text=r["text"])
                for spk, r in refs.items()}
@@ -79,6 +83,7 @@ def main() -> None:
             with torch.inference_mode():
                 wav = model.generate(text=frontend_text(it["text"]), language="mni",
                                      voice_clone_prompt=prompts[it["speaker"]],
+                                     instruct=label(it["speaker"], it.get("style")) if a.style_labels else None,
                                      duration=length(it["text"], it["speaker"], it.get("style", "")) if length else None,
                                      num_step=a.num_step, guidance_scale=a.guidance,
                                      class_temperature=a.class_temperature)[0]

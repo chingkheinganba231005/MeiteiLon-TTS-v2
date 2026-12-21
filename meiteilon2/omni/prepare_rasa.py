@@ -4,7 +4,7 @@ Reads chosen blocks (row groups) of Rasa's Manipuri training files straight from
 Hub, and writes, for each kept clip, a 24 kHz FLAC and one JSONL line in the format
 `omnivoice.scripts.extract_audio_tokens --input_jsonl` reads:
 
-  {"id", "audio_path", "text", "language_id": "mni", "instruct": "female" | "male", "style"}
+  {"id", "audio_path", "text", "language_id": "mni", "instruct": "female" | "male" (or "female, news"...), "style"}
 
 The text goes through the v2 frontend (numbers to words, abbreviations, punctuation), exactly as
 at synthesis time. Clips whose text is a test sentence (benchmark/*.json) are left out. A share of
@@ -23,6 +23,8 @@ import random
 from pathlib import Path
 
 import numpy as np
+
+from .labels import label
 
 EMOTIONS = {"ANGER", "DISGUST", "FEAR", "HAPPY", "SAD", "SURPRISE"}
 REPO = Path(__file__).resolve().parents[2]
@@ -77,6 +79,7 @@ def main() -> None:
     ap.add_argument("--blocks", nargs="+", required=True, help="shard:row_group")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--emotions", action="store_true", help="keep the six emotion styles too")
+    ap.add_argument("--style_labels", action="store_true", help='label clips "female, news" instead of "female"')
     ap.add_argument("--min_dur", type=float, default=1.0)
     ap.add_argument("--max_dur", type=float, default=15.0)
     ap.add_argument("--dev_frac", type=float, default=0.05)
@@ -111,7 +114,7 @@ def main() -> None:
         path = a.out / "wavs" / f"{uid}.flac"
         sf.write(path, x, 24000)
         rows.append({"id": uid, "audio_path": str(path.resolve()), "text": text, "language_id": "mni",
-                     "instruct": "female" if r["gender"].lower().startswith("f") else "male",
+                     "instruct": label(r["gender"], r["style"] if a.style_labels else None),
                      "style": r["style"], "duration": len(x) / 24000})
     for r in read_blocks(sorted(ref_blocks), want=ref_ids):
         uid = r["filename"].rsplit(".", 1)[0]

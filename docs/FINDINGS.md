@@ -253,9 +253,25 @@ with the same settings for both (16 steps, the length model of section 7, the sa
   0.96, with no training.
 * **The trained model is flatter than the clips it learned from**, so the data alone does not explain it.
   Pitch movement (whole clips): female 2.63 st in the training clips, 3.04 before, 2.08 after; male 3.19, 2.85, 2.63.
-* A likely cause: OmniVoice always takes the single likeliest token at each step (`class_temperature` 0). Where
+* One possible cause, tested below: OmniVoice always takes the single likeliest token at each step (`class_temperature` 0). Where
   the melody is uncertain, that gives the middle one every time.
 
+**Drawing tokens does not bring the melody back.** 16 of the 40 sentences (short, no emotional styles) spoken again
+with `class_temperature` 1.0, which draws from the likeliest 10 % of tokens:
+
+| 16 sentences | recordings | v1 | before | before, drawn | after | after, drawn |
+|---|---|---|---|---|---|---|
+| pitch movement (st) | 3.70 | 2.97 | 3.16 | 3.34 | 2.62 | 2.70 |
+| pitch correlation | | 0.696 | 0.385 | 0.372 | 0.355 | 0.444 |
+| syllable height correlation | | 0.620 | 0.243 | 0.244 | 0.280 | 0.254 |
+| CER (STT) | 0.083 | 0.075 | 0.058 | 0.062 | 0.073 | 0.065 |
+| UTMOS | 4.01 | 3.71 | 3.91 | 3.80 | 3.92 | 3.89 |
+
+No line is surely better, and the naturalness of the original model gets worse (-0.11). So always taking the
+likeliest token is not the cause, and OmniVoice's default stays. As with v1's temperature (section 4), the
+melody has to be learned.
+
 **No GPU run on this evidence.** The rule asks for a better scorecard, and the loss is the only thing that clearly
-improved. To be settled on the CPU first: drawing tokens instead of always taking the likeliest (running), and
-telling the model the speaking style and the tones.
+improved. Next on the CPU, trial 2: about five times the speech with emotions included, twice the steps, and a
+speaking-style label on every clip (`meiteilon2/omni/labels.py`), so a news reader, a conversation and an angry
+voice are not averaged into one melody. Measured on the same held-out clips and sentences.
