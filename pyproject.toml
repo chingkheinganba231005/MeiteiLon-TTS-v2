@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meiteilon2"
+version = "0.1.0"
+description = "MeiteiLon TTS v2: natural, expressive speech for Manipuri written in Meitei Mayek"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "soundfile>=0.12",
+    "pyarrow>=14",
+    "huggingface_hub>=0.23",
+]
+
+[project.optional-dependencies]
+eval = ["onnxruntime>=1.17", "onnx-asr>=0.13", "praat-parselmouth>=0.4.3", "librosa>=0.10", "soxr>=0.3", "torch>=2.3"]
+dev = ["pytest>=7.4", "pyflakes>=3.0"]
+
+[tool.setuptools.packages.find]
+include = ["meiteilon2*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
