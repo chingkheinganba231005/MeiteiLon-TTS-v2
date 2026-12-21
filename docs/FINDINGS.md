@@ -127,6 +127,10 @@ against the real speaker (`python -m meiteilon2.eval.tone`; semitones; ≠ marks
   (standard deviation of height 2.26 against 2.85, slope 4.13 against 4.97, curvature 9.0
   against 12.3).
 
+**More randomness does not help.** Raising v1's prosody temperature from 0.8 to 1.0 leaves
+the pitch movement at 3.05 semitones (0.8: 2.99; real speaker 3.58) and every tone line within
+0.03 of the default. The flattening is learned into the prosody model, not a sampling setting.
+
 Next: the same on all 300 held-out sentences (109 commas, 20 questions), with v1's plan recorded,
 to see whether the flattening is in the plan or comes from the decoder.
 
@@ -162,3 +166,32 @@ Most v1 clips sound clean, but some sound as if recorded through a poor micropho
    Rasa do not cover them well; v2's training set adds 450 h with many speakers.
 3. **The random draw.** For the same sentence, UTMOS varies by about 0.3 (standard deviation)
    from seed to seed. Any sentence can come out worse than it should.
+
+## 6. How clean is each speech source? (step 2 survey)
+
+60 random clips per source (6 random blocks of the training files; `python -m meiteilon2.data.survey`,
+per-clip rows in `benchmark/survey/`). MeiteiLon STT was trained on IndicVoices, so its error on
+the IndicVoices sets is optimistic; on Rasa and IndicTTS it is a fair check of the transcripts.
+
+| source | hours | speakers | UTMOS | below 3.0 | DNSMOS signal / background | bandwidth | transcript error (STT CER, median) |
+|---|---|---|---|---|---|---|---|
+| IndicTTS Manipuri | 21 | 2 | 4.17 | 0 % | 3.45 / 4.12 | 17 kHz | 0.048 (after Bengali-to-Mayek conversion) |
+| Rasa | 51 | 2 | 3.73 | 18 % | 3.55 / 4.12 | 20 kHz | 0.013 |
+| IndicVoices-R | 24 | 127 | 2.43 | 95 % | 3.37 / 3.99 | 20 kHz | 0.037 |
+| IndicVoices | 406 | many | 2.11 | 90 % | 3.28 / 3.47 | 8 kHz (28 % phone band) | 0.025 |
+
+* **Rasa and IndicTTS are studio quality.** Rasa's low clips are all emotion recordings (anger
+  2.85, disgust 2.76; reading and conversation 3.96 to 4.04), with clean background and full band.
+  UTMOS marks down shouted and emotional speech, so these are not bad recordings, and
+  emotional clips must be judged against other emotional clips.
+* **IndicVoices-R is not studio quality.** It is IndicVoices passed through a restoration model:
+  the background is clean and the band is full, but the voice itself scores low (signal 3.37
+  against Rasa's 3.55; UTMOS above 3.5 for 2 % of clips). It is 97 % unscripted talk, and its
+  clips are cut with no silence before or after the speech.
+* **IndicVoices is field recording**: 16 kHz, 28 % phone band (those clips score UTMOS 1.82),
+  noisy background (3.47), quiet (−31 dB).
+* **So the clean data is about 72 hours from 4 voices** (Rasa and IndicTTS), not 450. Trained
+  on as-is, the IndicVoices sets would teach the model the very sound the user calls fuzzy.
+  They are still the only source of many speakers and of real unscripted speech, so v2 uses
+  them only with a recording-quality label the model is conditioned on (and generates with the
+  clean label), and checks on the scorecard that the clean voices do not get worse.
