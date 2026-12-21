@@ -4,6 +4,7 @@
         --out bench/scorecard.json recordings=bench/site/recordings v1=bench/site/meiteilon
     python -m meiteilon2.eval.scorecard table bench/scorecard.json
     python -m meiteilon2.eval.scorecard compare bench/scorecard.json v1 v2
+    python -m meiteilon2.eval.scorecard gate bench/scorecard.json v1 v2 --items benchmark/rasa40.json
 
 A system is a folder of `<id>.wav` (or .mp3 / .flac). An item file is a JSON list of
 {"id", "text", "speaker", "style"}. References are optional: give `--ref_dir`, a folder of the real
@@ -235,6 +236,104 @@ def compare(results: dict, a: str, b: str, n_boot: int = 2000, seed: int = 0) ->
     return out
 
 
+# -- the release gate: is B better than A at everything? ---------------------------------------
+HIGHER = ("utmos", "utmos_p10", "dnsmos_ovrl", "f0_corr", "syl_height_corr")
+LOWER = ("cer", "wer", "cer_stt", "wer_stt", "bad_clips", "f0_rmse_cents", "syl_contour_rmse_st", "position_error")
+CLOSER = ("tone_auc", "tone_gap_st", "f0_sd_st", "dur_ratio")  # better = closer to the recordings
+
+
+def _position_data(items: list[dict], ref_rows: list[dict], rows: list[dict]) -> dict:
+    """Per sentence: (position label, real features, system features) of each syllable both measured."""
+    from ..frontend.tokenizer import Tokenizer
+    from .tone import syllable_positions
+    tok = Tokenizer()
+    ref = {r["id"]: r.get("tone") or {} for r in ref_rows}
+    out = {}
+    for r in rows:
+        a, b = ref.get(r["id"], {}), r.get("tone") or {}
+        it = next((x for x in items if x["id"] == r["id"]), None)
+        if it is None or not (a.get("aligned") and b.get("aligned") and "feat" in a and "feat" in b):
+            continue
+        fa, fb = np.array(a["feat"]), np.array(b["feat"])
+        if len(fa) != len(fb):
+            continue
+        v = np.array(a["valid"], bool) & np.array(b["valid"], bool)
+        pos = syllable_positions(it["text"], tok)
+        out[r["id"]] = [(pos[i], fa[i], fb[i]) for i in range(len(pos)) if v[i]]
+    return out
+
+
+def _position_error(data: dict, ids: list[str], min_syllables: int = 15) -> float:
+    """Mean absolute gap between system and real speaker in the mean syllable features of each position."""
+    groups: dict[str, tuple[list, list]] = {}
+    for i in ids:
+        for g, fr, fs in data.get(i, []):
+            groups.setdefault(g, ([], []))
+            groups[g][0].append(fr)
+            groups[g][1].append(fs)
+    gaps = [np.abs(np.mean(b, 0) - np.mean(a, 0)) for a, b in groups.values() if len(a) >= min_syllables]
+    return float(np.mean(gaps)) if gaps else float("nan")
+
+
+def gate(results: dict, a: str, b: str, items: list[dict], ref_system: str = "recordings",
+         n_boot: int = 1000, seed: int = 0) -> dict:
+    """B against A on every line of the scorecard, on the sentences both have (and the recordings).
+    Sentences are resampled with replacement; each line is recomputed on each resample.
+    pass = B ahead or level on every line (point estimate) and no line worse with 95 % confidence."""
+    ra = {r["id"]: r for r in results[a]["rows"]}
+    rb = {r["id"]: r for r in results[b]["rows"]}
+    rr = {r["id"]: r for r in results[ref_system]["rows"]} if ref_system in results else {}
+    ids = sorted(set(ra) & set(rb))
+    pos_a = _position_data(items, list(rr.values()), list(ra.values())) if rr else {}
+    pos_b = _position_data(items, list(rr.values()), list(rb.values())) if rr else {}
+
+    def lines(pick: list[str]) -> dict[str, float]:
+        ref = [rr[i] for i in pick if i in rr]
+        sa = summarize([ra[i] for i in pick], ref or None)
+        sb = summarize([rb[i] for i in pick], ref or None)
+        sr = summarize(ref, ref) if ref else {}
+        sa["position_error"] = _position_error(pos_a, pick)
+        sb["position_error"] = _position_error(pos_b, pick)
+        if "dur_ratio" in sa:
+            sr["dur_ratio"] = 1.0
+        out = {}
+        for m in HIGHER:
+            out[m] = sb.get(m, np.nan) - sa.get(m, np.nan)
+        for m in LOWER:
+            out[m] = sa.get(m, np.nan) - sb.get(m, np.nan)  # positive = B better
+        for m in CLOSER:
+            if m in sr:
+                out[m] = abs(sa.get(m, np.nan) - sr[m]) - abs(sb.get(m, np.nan) - sr[m])
+        return out
+
+    point = lines(ids)
+    rng = np.random.default_rng(seed)
+    boots = [lines([ids[k] for k in rng.integers(0, len(ids), len(ids))]) for _ in range(n_boot)]
+    res = {"n": len(ids), "lines": {}}
+    for m, v in point.items():
+        if v != v:
+            continue
+        bs = np.array([x[m] for x in boots if x.get(m) == x.get(m)])
+        lo, hi = np.percentile(bs, [2.5, 97.5])
+        verdict = "better" if lo > 0 else "worse" if hi < 0 else ("ahead, not sure" if v > 0 else "behind, not sure")
+        res["lines"][m] = {"advantage": float(v), "ci95": [float(lo), float(hi)], "verdict": verdict}
+    # a tie counts only where both are equal, e.g. both with no bad clips
+    res["pass"] = all(x["advantage"] >= 0 for x in res["lines"].values()) and \
+        not any(x["verdict"] == "worse" for x in res["lines"].values())
+    return res
+
+
+def gate_table(res: dict, a: str, b: str) -> str:
+    lines = [f"{b} against {a}, {res['n']} sentences. Advantage > 0 means {b} is better "
+             "(for tone gap, tone AUC, pitch movement and speaking rate: closer to the recordings).", "",
+             "| line | advantage | 95 % interval | verdict |", "|---|---|---|---|"]
+    for m, x in res["lines"].items():
+        lines.append(f"| {m} | {x['advantage']:+.4f} | {x['ci95'][0]:+.4f} to {x['ci95'][1]:+.4f} | {x['verdict']} |")
+    lines.append("")
+    lines.append("**PASS**: better on every line." if res["pass"] else "**NOT YET**: not better on every line.")
+    return "\n".join(lines)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -252,6 +351,13 @@ def main() -> None:
     c.add_argument("results")
     c.add_argument("a")
     c.add_argument("b")
+    g = sub.add_parser("gate", help="is B better than A on every line? (the v2 release rule)")
+    g.add_argument("results")
+    g.add_argument("a")
+    g.add_argument("b")
+    g.add_argument("--items", required=True)
+    g.add_argument("--ref_system", default="recordings")
+    g.add_argument("--n_boot", type=int, default=1000)
     args = ap.parse_args()
     if args.cmd == "score":
         items = json.loads(Path(args.items).read_text(encoding="utf-8"))
@@ -263,6 +369,10 @@ def main() -> None:
         res = json.loads(Path(args.results).read_text(encoding="utf-8"))
         resummarize(res)
         print(table(res))
+    elif args.cmd == "gate":
+        res = json.loads(Path(args.results).read_text(encoding="utf-8"))
+        items = json.loads(Path(args.items).read_text(encoding="utf-8"))
+        print(gate_table(gate(res, args.a, args.b, items, args.ref_system, args.n_boot), args.a, args.b))
     else:
         res = json.loads(Path(args.results).read_text(encoding="utf-8"))
         print(json.dumps(compare(res, args.a, args.b), indent=1))

@@ -46,3 +46,17 @@ def test_asr_input_cuts_silence_and_keeps_a_margin():
     x = np.concatenate([np.zeros(sr), tone, np.zeros(sr)]).astype(np.float32)
     y = asr_input(x)
     assert 1.05 * sr <= len(y) <= 1.15 * sr
+
+
+def _rows(cer_err, utmos, n=12):
+    return [{"id": f"s{i}", "chars": 100, "words": 20, "char_errors": cer_err, "word_errors": cer_err // 5,
+             "utmos": utmos + 0.01 * i, "ovrl": utmos - 0.5} for i in range(n)]
+
+
+def test_gate_passes_only_when_better_everywhere():
+    from meiteilon2.eval.scorecard import gate
+    items = [{"id": f"s{i}", "text": "ꯃꯤꯌꯥꯝ"} for i in range(12)]
+    res = {"v1": {"rows": _rows(6, 3.4)}, "good": {"rows": _rows(3, 3.9)}, "mixed": {"rows": _rows(9, 3.9)}}
+    assert gate(res, "v1", "good", items, n_boot=200)["pass"]
+    g = gate(res, "v1", "mixed", items, n_boot=200)
+    assert not g["pass"] and g["lines"]["cer"]["verdict"] == "worse" and g["lines"]["utmos"]["verdict"] == "better"

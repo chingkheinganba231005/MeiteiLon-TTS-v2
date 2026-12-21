@@ -2,6 +2,20 @@
 
 **Goal:** Manipuri speech that sounds like a real person reading. First natural sound, emotion and fluency; then voice cloning.
 
+**The rule for v2: better than v1 at everything.** A v2 that sounds more natural or has better
+tone but is harder to understand is not done. v2 ships only when, against v1 on the same
+sentences, on every test set (rasa40, rasa300, flores60, conv40, para12):
+- every line of the scorecard is better than v1's: CER and WER from both recognizers,
+  naturalness (mean, low tail and share of bad clips), audio quality, melody against the real
+  speaker, tone, pitch movement, melody by position, speaking rate;
+- no line is worse by the paired test (`python -m meiteilon2.eval.scorecard gate`); a tie is
+  accepted only where both are already at the best value, such as no bad clips;
+- native listeners rate it higher in the listening test;
+- the phone version is no slower than v1 for the same text.
+
+Where the target is the real speaker rather than "more" (tone gap, pitch movement, speaking rate,
+melody by position), better means closer to the real recordings. Until all of this holds, the work goes on.
+
 **Two problems heard in v1 that v2 must fix:**
 - **Tone.** v1 is understandable, but the melody of some syllables sounds off.
 - **Fuzzy clips.** Most v1 clips sound clean, but some sound as if recorded through a poor microphone.
