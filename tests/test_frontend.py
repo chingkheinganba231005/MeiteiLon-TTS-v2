@@ -155,3 +155,16 @@ def test_lum_after_a_dead_consonant_marks_the_next_vowel():
     syls = syllabify_word("ꯀ꯭꯬ꯀ")
     assert [s.tone_mark for s in syls] == [True]
     assert syllabify_word("ꯀ꯬ꯏꯀ")[0].tone_mark
+
+
+def test_abbreviation_dots_are_not_full_stops():
+    from meiteilon2.frontend.normalize import normalize_text
+    n = normalize_text("ꯑꯩꯒꯤ ꯏ.ꯑꯦꯐ.ꯄꯤ.ꯑꯣ. ꯀ꯭ꯂꯦꯝ ꯑꯗꯨ")
+    assert [c.kind for c in n.chunks].count("break") == 1  # only the final one
+    assert n.words == ["ꯑꯩꯒꯤ", "ꯏ", "ꯑꯦꯐ", "ꯄꯤ", "ꯑꯣ", "ꯀ꯭ꯂꯦꯝ", "ꯑꯗꯨ"]
+
+
+def test_a_dot_after_one_word_still_ends_the_sentence():
+    from meiteilon2.frontend.normalize import normalize_text
+    n = normalize_text("ꯃꯍꯥꯛ ꯂꯥꯛꯂꯦ. ꯑꯩ ꯆꯠꯂꯦ")
+    assert [c.text for c in n.chunks if c.kind == "break"] == ["major", "major"]

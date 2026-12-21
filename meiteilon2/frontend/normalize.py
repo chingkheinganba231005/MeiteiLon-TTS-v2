@@ -62,11 +62,45 @@ def clean_characters(text: str) -> str:
     return "".join(cs.EXTENSIONS_TO_CORE.get(ch, ch) for ch in text)
 
 
+def _abbreviation_dots(text: str) -> str:
+    """Dots in a chain of Meetei Mayek letters are abbreviation dots, not full stops (the Meetei
+    full stop is ꯫): ꯑꯥꯏ.ꯗꯤ. is read "ꯑꯥꯏ ꯗꯤ" without pauses. v1 read every dot as the end of a
+    sentence and spoke each letter alone, with a pause after it. A single word followed by a dot
+    still ends the sentence."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        j = i
+        while j < n and cs.is_word_char(text[j]):
+            j += 1
+        if j == i:
+            out.append(text[i])
+            i += 1
+            continue
+        # text[i:j] is a word; follow a chain word.word.word(.)
+        parts, k = [text[i:j]], j
+        while k + 1 < n and text[k] == "." and cs.is_word_char(text[k + 1]):
+            m = k + 1
+            while m < n and cs.is_word_char(text[m]):
+                m += 1
+            parts.append(text[k + 1:m])
+            k = m
+        if len(parts) > 1:
+            out.append(" ".join(parts))
+            if k < n and text[k] == ".":
+                k += 1  # the chain's final dot
+            i = k
+        else:
+            out.append(text[i:j])
+            i = j
+    return "".join(out)
+
+
 def normalize_text(text: str, final_break: bool = True) -> NormalizedText:
     """Turn raw text into Meitei words and break markers."""
     unknown: Counter = Counter()
     text = clean_characters(str(text))
     text = expand_numbers(text)
+    text = _abbreviation_dots(text)
     for sym, words in _SYMBOL_WORDS.items():
         text = text.replace(sym, words)
     # A hyphen inside a word is a word boundary without a pause; a free-standing
