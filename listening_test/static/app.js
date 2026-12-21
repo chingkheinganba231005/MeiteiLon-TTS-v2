@@ -172,7 +172,17 @@
     show("sending");
     const body = JSON.stringify(payload());
     let ok = false;
-    if (cfg.collect_url) {
+    if (cfg.collect_form && cfg.collect_form.url && cfg.collect_form.entry) {
+      // A Google Form with one long-answer question: the whole answer goes in as one JSON text.
+      // The form does not let the page read its reply, so a send that raises no error counts as sent
+      // (repeats of a session are removed when scoring).
+      try {
+        const form = new URLSearchParams();
+        form.set(cfg.collect_form.entry, body);
+        await fetch(cfg.collect_form.url, { method: "POST", mode: "no-cors", body: form });
+        ok = true;
+      } catch (e) { ok = false; }
+    } else if (cfg.collect_url) {
       try {
         const r = await fetch(cfg.collect_url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body });
         const d = await r.json();

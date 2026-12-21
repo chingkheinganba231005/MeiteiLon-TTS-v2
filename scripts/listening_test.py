@@ -217,7 +217,7 @@ def build(items: list[dict], systems: dict[str, Path], out: Path, salt: str | No
     config = {
         "version": "meiteilon-mos-1",
         "collect_url": "",
-        "contact": "https://github.com/chingkheinganba231005/Manipuri-TTS",
+        "contact": "https://github.com/chingkheinganba231005/MeiteiLon-TTS-v2",
         "texts": {sid[it["id"]]: it["text"] for it in items},
         "groups": config_groups,
         "practice": [practice[g % 2] for g in range(len(groups))],
@@ -225,7 +225,10 @@ def build(items: list[dict], systems: dict[str, Path], out: Path, salt: str | No
     }
     old = site / "config.json"
     if old.exists():  # keep a collector address that was already filled in
-        config["collect_url"] = json.loads(old.read_text(encoding="utf-8")).get("collect_url", "")
+        prev = json.loads(old.read_text(encoding="utf-8"))
+        config["collect_url"] = prev.get("collect_url", "")
+        if prev.get("collect_form"):
+            config["collect_form"] = prev["collect_form"]
     for f in STATIC.iterdir():
         shutil.copy2(f, site / f.name)
     (site / "config.json").write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -259,9 +262,14 @@ def read_responses(paths: list[Path]) -> list[dict]:
             continue
         text = p.read_text(encoding="utf-8-sig")
         if p.suffix.lower() == ".csv":
+            # The Apps Script sheet has a 'json' column; a Google Form's sheet has one column named
+            # after its question. Either way, the answer is the cell that holds a submission.
             for row in csv.DictReader(io.StringIO(text)):
-                if row.get("json"):
-                    subs.append(json.loads(row["json"]))
+                for cell in row.values():
+                    sub = _submission(cell)
+                    if sub is not None:
+                        subs.append(sub)
+                        break
         else:
             d = json.loads(text)
             subs.extend(d if isinstance(d, list) else [d])
@@ -271,6 +279,17 @@ def read_responses(paths: list[Path]) -> list[dict]:
         if k not in best or len(s.get("trials", [])) > len(best[k].get("trials", [])):
             best[k] = s
     return list(best.values())
+
+
+def _submission(cell) -> dict | None:
+    """A cell's text as a submission, if it is one."""
+    if not isinstance(cell, str) or not cell.lstrip().startswith("{"):
+        return None
+    try:
+        d = json.loads(cell)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and d.get("session") and isinstance(d.get("trials"), list) else None
 
 
 def attention_passed(sub: dict) -> bool:

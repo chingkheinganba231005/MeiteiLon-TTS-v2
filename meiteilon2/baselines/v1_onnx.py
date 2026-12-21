@@ -1,0 +1,175 @@
+"""MeiteiLon TTS v1, as released: the four ONNX graphs of `Chingkheinganba/meiteilon-tts-web`
+(the polished model, used by the web demo and the phone apps), run with ONNX Runtime on a CPU.
+
+    python -m meiteilon2.baselines.v1_onnx --items benchmark/flores_mni.json --out bench/v1/flores
+
+This is a line-for-line port of v1's web/engine.js:
+- text.onnx gives token durations, phrase-aware states and pauses;
+- prosody.onnx gives syllable contours and the decoder's conditions;
+- flow.onnx is called once per Euler step of the mel decoder;
+- vocoder.onnx is BigVGAN-v2.
+
+Long text is split into sentences as v1 does (`split_sentences`), with v1's pauses between them. The
+sampling settings are the ones tuned for this model (meta.json): temperature 0.8, guidance 1.5,
+32 steps. Noise comes from numpy, seeded per text, so a run can be repeated exactly.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from ..frontend.normalize import Chunk, NormalizedText, normalize_text
+from ..frontend.tokenizer import Tokenizer
+
+REPO = "Chingkheinganba/meiteilon-tts-web"
+GRAPHS = ("text", "prosody", "flow", "vocoder")
+TOKEN_KEYS = ("sym", "role", "sylpos", "tone_mark", "syl_idx", "word_idx")
+SENTENCE_PAUSE = {"major": 0.30, "question": 0.35, "exclaim": 0.35}
+MINOR_SPLIT_PAUSE = 0.15
+MAX_WORDS = 30
+
+
+def split_sentences(norm: NormalizedText, max_words: int = MAX_WORDS) -> list[tuple[NormalizedText, float]]:
+    """v1's splitter: sentences at sentence-final punctuation, very long ones at commas -> [(part, pause s)]."""
+    sentences, cur = [], []
+    for ch in norm.chunks:
+        cur.append(ch)
+        if ch.kind == "break" and ch.text in SENTENCE_PAUSE:
+            sentences.append(cur)
+            cur = []
+    if any(c.kind == "word" for c in cur):
+        sentences.append(cur + [Chunk("break", "major")])
+    out = []
+    for sent in sentences:
+        pause = SENTENCE_PAUSE.get(sent[-1].text, 0.3) if sent[-1].kind == "break" else 0.3
+        parts, n_words = [[]], 0
+        for ch in sent:
+            parts[-1].append(ch)
+            n_words += ch.kind == "word"
+            if ch.kind == "break" and ch.text == "minor" and n_words >= max_words:
+                parts.append([])
+                n_words = 0
+        parts = [p for p in parts if any(c.kind == "word" for c in p)]
+        for j, p in enumerate(parts):
+            out.append((NormalizedText(p, Counter()), pause if j == len(parts) - 1 else MINOR_SPLIT_PAUSE))
+    return out
+
+
+class V1TTS:
+    def __init__(self, source: str = REPO, threads: int = 4):
+        import onnxruntime as ort
+        folder = Path(source)
+        if not folder.is_dir():
+            from huggingface_hub import snapshot_download
+            folder = Path(snapshot_download(source, allow_patterns=["*.onnx", "meta.json"]))
+        self.meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = threads
+        so.inter_op_num_threads = 1
+        self.sess = {g: ort.InferenceSession(str(folder / f"{g}.onnx"), so, providers=["CPUExecutionProvider"])
+                     for g in GRAPHS}
+        self.tok = Tokenizer("parser")
+        if list(self.tok.symbols) != list(self.meta["symbols"]):
+            raise RuntimeError("tokenizer symbols differ from the model's")
+        self.sample_rate = self.meta["sample_rate"]
+        self.mean = np.asarray(self.meta["mel_mean"], np.float32)[:, None]
+        self.std = np.asarray(self.meta["mel_std"], np.float32)[:, None]
+
+    def _run(self, g: str, feeds: dict) -> dict:
+        s = self.sess[g]
+        names = [o.name for o in s.get_outputs()]
+        return dict(zip(names, s.run(None, {i.name: feeds[i.name] for i in s.get_inputs()})))
+
+    def _index(self, options: list[str], name: str) -> int:
+        up = [o.upper() for o in options]
+        if name.upper() not in up:
+            raise ValueError(f"unknown choice {name}; choose from {options}")
+        return up.index(name.upper())
+
+    def sentence(self, norm: NormalizedText, spk: int, sty: int, rng: np.random.Generator, n_steps: int) -> np.ndarray:
+        s = self.meta["sampling"]
+        ts = self.tok(norm)
+        N = len(ts)
+        feeds = {k: getattr(ts, k)[None].astype(np.int64) for k in TOKEN_KEYS}
+        feeds.update(speaker=np.array([spk], np.int64), style=np.array([sty], np.int64),
+                     length_scale=np.array([1.0], np.float32))
+        text = self._run("text", feeds)
+        dur = np.rint(text["durations"].reshape(-1)[:N]).astype(np.int64)
+        idx = np.repeat(np.arange(N), dur)
+        T = len(idx)
+        S, P = max(ts.n_syllables, 1), self.meta["n_points"]
+        pnoise = (rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32)
+        pros = self._run("prosody", {"hp": text["hp"], "mu_x": text["mu_x"], "g": text["g"], "role": feeds["role"],
+                                     "syl_idx": feeds["syl_idx"], "durations": text["durations"],
+                                     "frame_token": idx.astype(np.int64), "frames": np.arange(T, dtype=np.float32),
+                                     "noise": pnoise})
+        M = self.meta["n_mels"]
+        x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
+        u = np.linspace(0, 1, n_steps + 1, dtype=np.float32)
+        sway = s.get("sway") or 0.0
+        if sway:
+            u = u + sway * (np.cos(0.5 * np.pi * u) - 1 + u)
+        w = np.array([s["guidance"]], np.float32)
+        for i in range(n_steps):
+            x = self._run("flow", {"x": x, "mu": pros["mu_y"], "c": pros["c"], "g": pros["g_dec"],
+                                   "t": u[i:i + 1], "dt": (u[i + 1:i + 2] - u[i:i + 1]), "w": w})["x_next"]
+        mel = x[0] * self.std + self.mean
+        # what the model planned, for diagnostics: frames of hop_length samples
+        self.last = {"durations": dur, "syl_idx": ts.syl_idx, "role": ts.role, "tones": pros["tones"].reshape(-1),
+                     "contours": pros["contours"].reshape(-1, P), "lf0": pros["lf0"].reshape(-1),
+                     "n_syl": ts.n_syllables}
+        return self._run("vocoder", {"mel": mel[None].astype(np.float32)})["wav"].reshape(-1)
+
+    def __call__(self, text: str, speaker: str = "F", style: str = "NEWS", seed: int | None = None,
+                 n_steps: int | None = None) -> tuple[np.ndarray, int]:
+        s = self.meta["sampling"]
+        rng = np.random.default_rng(s["seed"] if seed is None else seed)
+        n_steps = n_steps or s["n_steps"]
+        spk, sty = self._index(self.meta["speakers"], speaker), self._index(self.meta["styles"], style)
+        parts, self.trace, offset = [], [], 0
+        sents = split_sentences(normalize_text(text))
+        if not sents:
+            raise ValueError("no Meitei Mayek words in the text")
+        for k, (sent, pause) in enumerate(sents):
+            parts.append(self.sentence(sent, spk, sty, rng, n_steps))
+            self.trace.append({**self.last, "offset": offset})
+            offset += len(parts[-1])
+            if k < len(sents) - 1:
+                parts.append(np.zeros(int(pause * self.sample_rate), np.float32))
+                offset += len(parts[-1])
+        return np.concatenate(parts).astype(np.float32), self.sample_rate
+
+
+def main() -> None:
+    import soundfile as sf
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--items", required=True, help="JSON list of {id, text, speaker?, style?}")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--steps", type=int, default=None, help="decoder steps (default: the tuned 32)")
+    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--max", type=int, default=0)
+    a = ap.parse_args()
+    items = json.loads(Path(a.items).read_text(encoding="utf-8"))
+    items = items[: a.max] if a.max else items
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    tts = V1TTS(threads=a.threads)
+    styles = {s.upper() for s in tts.meta["styles"]}
+    for k, it in enumerate(items):
+        path = out / f"{it['id']}.wav"
+        if path.exists():
+            continue
+        t0 = time.time()
+        style = it.get("style") if str(it.get("style", "")).upper() in styles else "NEWS"
+        wav, sr = tts(it["text"], speaker=it.get("speaker", "F"), style=style, seed=1234 + k, n_steps=a.steps)
+        sf.write(path, wav, sr, subtype="PCM_16")
+        print(f"{it['id']}: {len(wav) / sr:.1f} s of speech in {time.time() - t0:.1f} s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

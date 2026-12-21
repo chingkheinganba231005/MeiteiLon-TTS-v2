@@ -62,7 +62,10 @@ class UTMOS:
         self.device = torch.device(device)
         dev = "cpu" if self.device.type == "cpu" else str(self.device if self.device.index is not None
                                                           else torch.device("cuda", torch.cuda.current_device()))
-        m = torch.jit.load(str(path), map_location=dev)
+        load = getattr(torch.jit, "load", None)
+        if load is None:  # newer torch keeps TorchScript loading only here
+            from torch.jit._serialization import load
+        m = load(str(path), map_location=dev)
         _device_constants(m, dev)
         self.model = m._model.eval()
 
