@@ -1,6 +1,11 @@
 # MeiteiLon TTS v2: the plan
 
-**Goal:** Manipuri speech that sounds like a real person reading. First natural sound, emotion and fluency; then voice cloning.
+**Goal:** Manipuri speech that sounds like a real person in every way people speak: chatting, telling a
+story, explaining, giving instructions, reading the news, and with feeling (happy, sad, angry, surprised...).
+First natural sound, emotion and fluency; then voice cloning.
+
+The data has all of these. IndicVoices Manipuri is mostly unscripted (one shard: 48 % free talk on a
+topic, 38 % conversation, 14 % reading), and Rasa adds conversation, commands and six emotions.
 
 **The rule for v2: better than v1 at everything.** A v2 that sounds more natural or has better
 tone but is harder to understand is not done. v2 ships only when, against v1 on the same

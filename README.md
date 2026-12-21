@@ -2,8 +2,9 @@
 
 Natural, expressive speech for Manipuri written in Meitei Mayek: the successor to [MeiteiLon TTS](https://github.com/chingkheinganba231005/Manipuri-TTS).
 
-v1 is the clearest Manipuri text-to-speech system and the best at following a native speaker's melody, but it does not yet sound fully natural. v2 aims at speech that sounds like a real person reading:
+v1 is the clearest Manipuri text-to-speech system and the best at following a native speaker's melody, but it does not yet sound fully natural. v2 aims at speech that sounds like a real person in every way people speak, from chatting and storytelling to the news:
 - natural rhythm
+- conversational and storytelling styles, not only reading
 - emotion you can control
 - fluent paragraphs
 - later, voice cloning
