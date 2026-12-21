@@ -65,16 +65,53 @@ sentences were held out.)
 
 ## 4. Where v1's tone goes wrong (in progress)
 
-On the same 12 sentences, with v1's plan recorded:
+**The tone class is not the problem.**
 
-* The decoder follows the planned pitch: correlation 0.87 between the planned and the produced
-  pitch. The rendering is not the main problem.
-* The tone choice is. For syllables the tone lexicon knows, v1 picks the lexicon's class for only
-  64.5 % (155 syllables); chance is about 50 %. The tone head guesses tone from text, and it
-  overfit early in v1's training.
+* On 12 sentences with v1's plan recorded, the decoder follows the planned pitch (correlation 0.87
+  between planned and produced pitch).
+* v1's tone head picks the lexicon's class for only 64.5 % of the syllables the lexicon knows.
+  But forcing the lexicon's classes into v1 changes almost nothing. On the 40 sentences, same
+  seed, scored against the real speaker:
 
-Next: v1 with its own tones against v1 with the lexicon's tones (a copy of the prosody graph that
-takes tones as input), same seed, on the 40 sentences, both scored against the real speaker.
+| | v1, own tones | v1, lexicon tones | real speaker |
+|---|---|---|---|
+| tone AUC | 0.740 | 0.738 | 0.700 |
+| tone gap, semitones | 2.00 | 2.06 | 2.01 |
+| syllable height, correlation with the real speaker | 0.550 | 0.560 | |
+| syllable contour RMSE against the real speaker, semitones | 3.03 | 2.97 | |
+| pitch movement, semitones | 2.99 | 3.01 | 3.58 |
+| CER (STT) | 0.055 | 0.054 | |
+
+The per-sentence difference in syllable-height correlation is +0.008 (95 % interval −0.008 to
++0.025). v1 already makes FALL syllables higher than LEVEL ones by as much as the real speaker does.
+
+**v1's average melody is within human variation.** 29 sentences in Rasa's test set were read by
+both speakers. Between the two, syllable heights correlate at 0.34. v1 against the speaker it
+imitates: 0.55.
+
+**What differs is the shape, in specific places.** Same sentences, syllable by syllable, v1
+against the real speaker (`python -m meiteilon2.eval.tone`; semitones; ≠ marks a difference whose
+95 % interval, resampling sentences, excludes 0):
+
+| position | syllables | height (real / v1) | slope (real / v1) | curvature (real / v1) | local height (real / v1) |
+|---|---|---|---|---|---|
+| word-initial | 376 | −0.03 / −0.02 | −1.12 / −0.92 | −0.68 / −1.05 | −0.32 / −0.34 |
+| word-medial | 318 | +0.10 / +0.15 | −1.04 / −1.16 | −2.06 / −2.82 | +0.25 / +0.38 |
+| word-final | 312 | +0.03 / +0.19 | −1.11 / −0.41 ≠ | −3.48 / −1.01 ≠ | −0.03 / +0.07 |
+| before full stop | 29 | −0.60 / −1.39 | −0.80 / −0.58 | −0.47 / −0.01 | −0.01 / −0.54 |
+| before comma | 18 | +0.32 / −0.11 ≠ | −3.30 / −3.29 | −3.51 / −2.72 | +0.54 / −0.20 ≠ |
+
+* **Word endings are flattened.** The real speaker's last syllable of a word rises and falls
+  (curvature −3.5); v1's barely moves (−1.0). Word endings carry the suffixes (ꯒꯤ, ꯅ, ꯗ, ꯕ, ꯁꯤꯡ),
+  so this is heard in almost every word.
+* **No lift before a comma.** The real speaker keeps the pitch up before a comma (+0.5 above the
+  neighbours), signalling that more is coming; v1 drops it (−0.2).
+* **Everything is squeezed.** v1's syllable features vary 20 to 27 % less than the real speaker's
+  (standard deviation of height 2.26 against 2.85, slope 4.13 against 4.97, curvature 9.0
+  against 12.3).
+
+Next: the same on all 300 held-out sentences (109 commas, 20 questions), with v1's plan recorded,
+to see whether the flattening is in the plan or comes from the decoder.
 
 ## 5. Fuzzy audio (in progress)
 

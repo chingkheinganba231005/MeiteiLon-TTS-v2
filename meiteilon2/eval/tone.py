@@ -258,3 +258,106 @@ def summarize_tone(rows: list[dict], ref_rows: list[dict] | None = None) -> dict
             d = np.concatenate(dev)
             out["syl_contour_rmse_st"] = float(np.sqrt(np.mean(d ** 2))) if len(d) else float("nan")
     return out
+
+
+# -- melody by position ----------------------------------------------------------------------
+POSITION_NAMES = {"major": "before full stop", "minor": "before comma", "question": "before question mark",
+                  "exclaim": "before exclamation"}
+
+
+def syllable_positions(text: str, tok=None) -> list[str]:
+    """Each syllable's place: before a punctuation break, or word-initial / medial / final."""
+    from ..frontend.tokenizer import Tokenizer
+    ts = (tok or Tokenizer())(text)
+    S = len(ts.syllables)
+    kind: list[str | None] = [None] * S
+    si, wi = 0, -1
+    for c in ts.normalized.chunks:
+        if c.kind == "word":
+            wi += 1
+            si += sum(1 for s in ts.syllables if s.word_index == wi)
+        elif si > 0:
+            kind[si - 1] = c.text
+    out = []
+    for i, s in enumerate(ts.syllables):
+        if kind[i]:
+            out.append(POSITION_NAMES[kind[i]])
+        elif s.index_in_word == s.n_in_word - 1:
+            out.append("word-final")
+        elif s.index_in_word == 0:
+            out.append("word-initial")
+        else:
+            out.append("word-medial")
+    return out
+
+
+def melody_by_position(items: list[dict], ref_rows: list[dict], rows: list[dict], n_boot: int = 2000,
+                       seed: int = 0, min_sentences: int = 5) -> dict:
+    """A system's syllable features against the real speaker's on the same sentences, by position.
+    Differences get bootstrap 95 % intervals (sentences resampled). Groups from fewer than
+    `min_sentences` sentences are left out."""
+    from ..frontend.tokenizer import Tokenizer
+    tok = Tokenizer()
+    ref = {r["id"]: r.get("tone") or {} for r in ref_rows}
+    sysr = {r["id"]: r.get("tone") or {} for r in rows}
+    per: dict[str, list] = {}
+    for it in items:
+        a, b = ref.get(it["id"], {}), sysr.get(it["id"], {})
+        if not (a.get("aligned") and b.get("aligned") and "feat" in a and "feat" in b):
+            continue
+        fa, fb = np.array(a["feat"]), np.array(b["feat"])
+        if len(fa) != len(fb):
+            continue
+        v = np.array(a["valid"], bool) & np.array(b["valid"], bool)
+        for i, g in enumerate(syllable_positions(it["text"], tok)):
+            if v[i]:
+                per.setdefault(g, []).append((it["id"], fa[i], fb[i]))
+    rng = np.random.default_rng(seed)
+    out = {}
+    for g, xs in per.items():
+        sents = sorted({x[0] for x in xs})
+        if len(sents) < min_sentences:
+            continue
+        idx = {s: [k for k, x in enumerate(xs) if x[0] == s] for s in sents}
+        R = np.array([x[1] for x in xs])
+        V = np.array([x[2] for x in xs])
+        boots = np.array([V[p].mean(0) - R[p].mean(0) for p in
+                          (np.concatenate([idx[sents[j]] for j in rng.integers(0, len(sents), len(sents))])
+                           for _ in range(n_boot))])
+        lo, hi = np.percentile(boots, [2.5, 97.5], axis=0)
+        out[g] = {"syllables": len(xs), "sentences": len(sents),
+                  **{f: {"real": float(R[:, j].mean()), "system": float(V[:, j].mean()),
+                         "ci95": [float(lo[j]), float(hi[j])]} for j, f in enumerate(FEATURE_NAMES)}}
+    return out
+
+
+def position_table(res: dict) -> str:
+    lines = ["| position | syllables | " + " | ".join(f"{f} (real / system)" for f in FEATURE_NAMES) + " |",
+             "|---" * (len(FEATURE_NAMES) + 2) + "|"]
+    for g, d in sorted(res.items(), key=lambda x: -x[1]["syllables"]):
+        cells = []
+        for f in FEATURE_NAMES:
+            lo, hi = d[f]["ci95"]
+            mark = " **≠**" if lo > 0 or hi < 0 else ""
+            cells.append(f"{d[f]['real']:+.2f} / {d[f]['system']:+.2f}{mark}")
+        lines.append(f"| {g} | {d['syllables']} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    import argparse
+    import json
+    ap = argparse.ArgumentParser(description="Melody by position: a system against the real speaker.")
+    ap.add_argument("scorecard", help="scorecard results JSON (with tone rows)")
+    ap.add_argument("system")
+    ap.add_argument("--items", required=True)
+    ap.add_argument("--ref_system", default="recordings")
+    a = ap.parse_args()
+    res = json.loads(Path(a.scorecard).read_text(encoding="utf-8"))
+    items = json.loads(Path(a.items).read_text(encoding="utf-8"))
+    print(position_table(melody_by_position(items, res[a.ref_system]["rows"], res[a.system]["rows"])))
+    print("\nSemitones. ≠: the 95 % interval of the difference excludes 0 (sentences resampled).")
+
+
+if __name__ == "__main__":
+    main()
