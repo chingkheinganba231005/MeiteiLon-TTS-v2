@@ -2,6 +2,13 @@
 
 **Goal:** Manipuri speech that sounds like a real person reading. First natural sound, emotion and fluency; then voice cloning.
 
+**Two problems heard in v1 that v2 must fix:**
+- **Tone.** v1 is understandable, but the melody of some syllables sounds off.
+- **Fuzzy clips.** Most v1 clips sound clean, but some sound as if recorded through a poor microphone.
+
+Both are measured on the scorecard (tone and melody measures; the low tail of per-clip naturalness),
+and what is known so far is in [FINDINGS.md](FINDINGS.md).
+
 **Starting point:** MeiteiLon TTS v1 is the clearest Manipuri TTS and the best at following a speaker's melody. It is not the most natural-sounding: UTMOS 3.36 against 3.81 for real recordings. Why, part by part, is in [V1_REVIEW.md](V1_REVIEW.md).
 
 **Constraints:**
@@ -43,10 +50,11 @@ No one can guarantee a result in advance. These checks are the evidence that a f
 - **Intelligibility:** CER and WER from two independent recognizers: AI4Bharat IndicConformer (as in v1) and MeiteiLon STT (fine-tuned on IndicVoices, never on Rasa).
 - **Predicted naturalness:** UTMOS; **audio quality:** DNSMOS.
 - **Melody:** pitch correlation and RMSE against the real speaker.
+- **Tone:** syllables found by forced alignment with MeiteiLon STT, so it works on any system; whether syllables the tone lexicon calls FALL sound higher than its LEVEL ones, and syllable-by-syllable agreement with the real speaker.
 - **Speaking rate:** speaking time against the recording.
 - **Test sets:**
   - the 40 v1 benchmark sentences, so v2 compares directly with v1
-  - more Rasa test sentences per style and emotion
+  - 300 more Rasa test sentences (`rasa300`, real recordings)
   - text that is not from Rasa at all (FLORES Meitei Mayek, written by human translators)
   - paragraphs
 

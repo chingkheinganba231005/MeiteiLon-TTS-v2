@@ -50,6 +50,19 @@ Check against ground truth: v1 knows the exact timing of everything it says. On 
 (262 syllables), the aligner's syllable starts are within 19 ms of v1's on median and within
 40 ms for 83 % of syllables. Rhyme starts are off by 17 ms on median, with no bias (2 ms).
 
+How real speakers do it, on the 300 held-out Rasa recordings (`rasa300`, 150 female, 150 male):
+
+| | all | female | male |
+|---|---|---|---|
+| tone AUC (FALL above LEVEL; 0.5 = no difference) | 0.724 | 0.734 | 0.720 |
+| tone gap, semitones | 2.03 | 1.67 | 2.37 |
+| pitch movement (SD within an utterance), semitones | 3.41 | 3.00 | 3.82 |
+| syllables with enough pitch to measure | 95 % | 97 % | 93 % |
+
+The lexicon's classes are clearly present in real speech, so the measure is working, and these are the
+targets for v2. (The lexicon was found in Rasa's training recordings of the same two speakers; these
+sentences were held out.)
+
 ## 4. Where v1's tone goes wrong (in progress)
 
 On the same 12 sentences, with v1's plan recorded:
