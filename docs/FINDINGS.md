@@ -191,7 +191,7 @@ the IndicVoices sets is optimistic; on Rasa and IndicTTS it is a fair check of t
 * **IndicVoices is field recording**: 16 kHz, 28 % phone band (those clips score UTMOS 1.82),
   noisy background (3.47), quiet (−31 dB).
 * **So the clean data is about 72 hours from 4 voices** (Rasa and IndicTTS), not 450. Trained
-  on as-is, the IndicVoices sets would teach the model the very sound the user calls fuzzy.
+  on as-is, the IndicVoices sets would teach the model the "bad microphone" sound of the worst v1 clips.
   They are still the only source of many speakers and of real unscripted speech, so v2 uses
   them only with a recording-quality label the model is conditioned on (and generates with the
   clean label), and checks on the scorecard that the clean voices do not get worse.
