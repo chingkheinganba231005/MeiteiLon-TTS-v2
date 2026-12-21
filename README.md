@@ -14,7 +14,7 @@ Manipuri speech that sounds like a real person in every way people speak: chatti
 - fluent paragraphs
 - later, voice cloning
 
-**The rule: better than v1 at everything.** A v2 that sounds more natural but is harder to understand is not finished. v2 is released only when it beats v1 on every line of the scorecard, on all five test sets, and native listeners rate it higher. One command checks this (see [Check a system against v1](#check-a-system-against-v1)).
+**The rule: better than v1 AND Omnivoice at everything.** A v2 that sounds more natural but is harder to understand is not finished. v2 is released only when it beats v1 and Omnivoice on every line of the scorecard, on all five test sets, and native listeners rate it higher. One command checks this (see [Check a system against v1](#check-a-system-against-v1)).
 
 ## Where things stand
 
