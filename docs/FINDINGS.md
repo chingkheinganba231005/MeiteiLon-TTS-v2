@@ -136,6 +136,10 @@ Most v1 clips sound clean, but some sound as if recorded through a poor micropho
 
 * It is a tail, not the average: 7 of 40 v1 clips score UTMOS below 3.0 (recordings 3, OmniVoice
   0), and the worst sit up to 1.3 below their own recording.
+* **Not copied from the recordings.** All 300 real Rasa test recordings in rasa300 score UTMOS
+  3.16 or more: mean 3.96, low tenth 3.62, none below 3.0 (female 4.05, male 3.88; book, news
+  and Wikipedia reading 3.86 to 3.98, conversation 4.00). The step 2 data survey checks whether
+  the training recordings have a poor tail.
 * **Not the vocoder.** The recordings through v1's vocoder score UTMOS 3.80 against 3.81 (v1's
   benchmark, full precision). The half-precision copy in the web demo and the apps, on 16 of
   the recordings, loses 0.035 on average (one clip lost 0.45).
