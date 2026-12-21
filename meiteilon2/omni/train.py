@@ -4,6 +4,9 @@
                              byte-level in its tokenizer, so those rows are already trained);
                              saves about 2 GB of optimizer memory on a CPU
   --freeze_layers N          also keep the first N transformer layers fixed
+  --grad_checkpointing       recompute activations in the backward pass: about 30 % more compute,
+                             activations under 1 GB instead of about 5 GB for 2000 tokens (needed
+                             to fine-tune the 0.6B model in 15 GB of memory)
 
   python -m meiteilon2.omni.train --train_config configs/omni/train_cpu_trial.json \
       --data_config DATA/data_config.json --output_dir RUN [--freeze_text_embeddings]
@@ -27,6 +30,7 @@ def main() -> None:
     ap.add_argument("--output_dir", required=True)
     ap.add_argument("--freeze_text_embeddings", action="store_true")
     ap.add_argument("--freeze_layers", type=int, default=0)
+    ap.add_argument("--grad_checkpointing", action="store_true")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0: torch default)")
     a = ap.parse_args()
 
@@ -41,6 +45,9 @@ def main() -> None:
     for layer in list(model.llm.layers)[: a.freeze_layers]:
         for p in layer.parameters():
             p.requires_grad_(False)
+    if a.grad_checkpointing:
+        model.llm.config.use_cache = False
+        model.llm.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     n_all = sum(p.numel() for p in model.parameters())
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     logging.getLogger(__name__).warning("trainable parameters: %.1fM of %.1fM", n_train / 1e6, n_all / 1e6)
