@@ -5,7 +5,15 @@ prepare_rasa). The text goes through the v2 frontend, as in training. Every sent
 fixed seed, so two models compared on the same sentences get the same random draws.
 
   python -m meiteilon2.omni.generate MODEL benchmark/rasa40.json REFS_DIR OUT \
-      [--audio_tokenizer BASE/audio_tokenizer] [--max N] [--num_step 32] [--guidance 2.0]
+      [--audio_tokenizer BASE/audio_tokenizer] [--max N] [--num_step 32] [--guidance 2.0] [--jobs 4] \
+      [--length_model assets/length_model.json]
+
+With `--length_model` each sentence gets the length `length.py` predicts for its speaker and style;
+without it, OmniVoice's own rule.
+
+On a CPU, `--jobs N` loads the model once and forks N single-thread workers that share its weights
+(4 workers on 4 cores need little more memory than one). Finished sentences are skipped, so an
+interrupted run continues where it stopped.
 """
 from __future__ import annotations
 
@@ -33,12 +41,15 @@ def main() -> None:
     ap.add_argument("--max", type=int, default=10 ** 9)
     ap.add_argument("--ids", nargs="*")
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=1, help="parallel CPU workers, one thread each")
     ap.add_argument("--num_step", type=int, default=32)
     ap.add_argument("--guidance", type=float, default=2.0)
+    ap.add_argument("--length_model", help="assets/length_model.json; default: OmniVoice's own rule")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
 
-    torch.set_num_threads(a.threads)
+    # Workers are forked: the parent must not have started an OpenMP thread pool before that.
+    torch.set_num_threads(1 if a.jobs > 1 else a.threads)
     model_dir = Path(a.model)
     tok_dir = model_dir / "audio_tokenizer"
     if not tok_dir.exists() and a.audio_tokenizer:
@@ -51,19 +62,41 @@ def main() -> None:
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     if a.ids:
         items = [it for it in items if it["id"] in set(a.ids)]
+    length = None
+    if a.length_model:
+        from .length import LengthModel
+        length = LengthModel.load(a.length_model)
     a.out.mkdir(parents=True, exist_ok=True)
-    for it in items[: a.max]:
-        path = a.out / f"{it['id']}.wav"
-        if path.exists():
-            continue
-        torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
-        t0 = time.time()
-        with torch.inference_mode():
-            wav = model.generate(text=frontend_text(it["text"]), language="mni",
-                                 voice_clone_prompt=prompts[it["speaker"]],
-                                 num_step=a.num_step, guidance_scale=a.guidance)[0]
-        sf.write(path, np.asarray(wav, np.float32), model.sampling_rate)
-        print(f"{it['id']} {len(wav) / model.sampling_rate:.1f} s in {time.time() - t0:.1f} s", flush=True)
+    todo = [it for it in items[: a.max] if not (a.out / f"{it['id']}.wav").exists()]
+
+    def speak(part: list[dict]) -> None:
+        for it in part:
+            path = a.out / f"{it['id']}.wav"
+            torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
+            t0 = time.time()
+            with torch.inference_mode():
+                wav = model.generate(text=frontend_text(it["text"]), language="mni",
+                                     voice_clone_prompt=prompts[it["speaker"]],
+                                     duration=length(it["text"], it["speaker"], it.get("style", "")) if length else None,
+                                     num_step=a.num_step, guidance_scale=a.guidance)[0]
+            tmp = path.with_name(path.stem + ".part.wav")
+            sf.write(tmp, np.asarray(wav, np.float32), model.sampling_rate)
+            tmp.replace(path)
+            print(f"{it['id']} {len(wav) / model.sampling_rate:.1f} s in {time.time() - t0:.1f} s", flush=True)
+
+    if a.jobs <= 1:
+        speak(todo)
+        return
+    import multiprocessing as mp
+    todo.sort(key=lambda it: -len(it["text"]))  # deal long and short sentences evenly
+    ctx = mp.get_context("fork")
+    procs = [ctx.Process(target=speak, args=(todo[k:: a.jobs],)) for k in range(a.jobs)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join()
+    if any(p.exitcode for p in procs):
+        raise SystemExit(f"a worker failed: exit codes {[p.exitcode for p in procs]}")
 
 
 if __name__ == "__main__":
