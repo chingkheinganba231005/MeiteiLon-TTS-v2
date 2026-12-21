@@ -61,6 +61,10 @@ def split_sentences(norm: NormalizedText, max_words: int = MAX_WORDS) -> list[tu
 
 
 class V1TTS:
+    # Optional: TokenSequence -> per-syllable tone classes (-1 = the model's own choice). Used only with a
+    # prosody graph that has a `tones_in` input (scripts/v1_forced_tones.py makes one).
+    tone_source = None
+
     def __init__(self, source: str = REPO, threads: int = 4):
         import onnxruntime as ort
         folder = Path(source)
@@ -104,10 +108,15 @@ class V1TTS:
         T = len(idx)
         S, P = max(ts.n_syllables, 1), self.meta["n_points"]
         pnoise = (rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32)
-        pros = self._run("prosody", {"hp": text["hp"], "mu_x": text["mu_x"], "g": text["g"], "role": feeds["role"],
-                                     "syl_idx": feeds["syl_idx"], "durations": text["durations"],
-                                     "frame_token": idx.astype(np.int64), "frames": np.arange(T, dtype=np.float32),
-                                     "noise": pnoise})
+        pfeeds = {"hp": text["hp"], "mu_x": text["mu_x"], "g": text["g"], "role": feeds["role"],
+                  "syl_idx": feeds["syl_idx"], "durations": text["durations"],
+                  "frame_token": idx.astype(np.int64), "frames": np.arange(T, dtype=np.float32), "noise": pnoise}
+        if any(i.name == "tones_in" for i in self.sess["prosody"].get_inputs()):
+            forced = np.full(S, -1, np.int64)
+            if self.tone_source is not None and ts.n_syllables:
+                forced[:ts.n_syllables] = self.tone_source(ts)
+            pfeeds["tones_in"] = forced[None]
+        pros = self._run("prosody", pfeeds)
         M = self.meta["n_mels"]
         x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
         u = np.linspace(0, 1, n_steps + 1, dtype=np.float32)
@@ -120,7 +129,8 @@ class V1TTS:
                                    "t": u[i:i + 1], "dt": (u[i + 1:i + 2] - u[i:i + 1]), "w": w})["x_next"]
         mel = x[0] * self.std + self.mean
         # what the model planned, for diagnostics: frames of hop_length samples
-        self.last = {"durations": dur, "syl_idx": ts.syl_idx, "role": ts.role, "tones": pros["tones"].reshape(-1),
+        self.last = {"durations": dur, "syl_idx": ts.syl_idx, "role": ts.role, "tones": pros.get("tones_used", pros["tones"]).reshape(-1),
+                     "model_tones": pros["tones"].reshape(-1),
                      "contours": pros["contours"].reshape(-1, P), "lf0": pros["lf0"].reshape(-1),
                      "n_syl": ts.n_syllables}
         return self._run("vocoder", {"mel": mel[None].astype(np.float32)})["wav"].reshape(-1)

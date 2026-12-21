@@ -18,6 +18,15 @@ outside Rasa has no recording).
 | dnsmos_ovrl | audio quality (1-5) | DNSMOS P.835 |
 | f0_corr, f0_rmse_cents | melody against the real speaker | Praat F0, DTW on MFCCs (v1's measure) |
 | dur_ratio | speaking time over the recording's | |
+| tone_auc, tone_gap_st | lexical tone: FALL syllables higher than LEVEL ones | `tone.py`, needs MeiteiLon STT |
+| syl_height_corr, syl_contour_rmse_st | syllable melody against the real speaker | `tone.py`, scored against `--ref_system` |
+| f0_sd_st, f0_jump_rate | pitch movement (flat speech is low) and pitch breaks | Praat F0 |
+
+Both recognizers hear each clip with its silent edges cut (librosa trim at 40 dB, then 50 ms of the
+original edge put back). IndicConformer drops first words when a clip starts with silence or
+noise: OmniVoice's clips went from CER 0.060 as delivered to 0.039 trimmed, while the recordings,
+v1, FastPitch and Parler moved by 0.003 or less, and MeiteiLon STT by 0.004 or less for every system.
+Without the cut, the score depends on how much silence a system leaves at the edges.
 
 Two independent recognizers are used because one recognizer has habits: v1's model scored a lower
 error rate than the real recordings with IndicConformer, which says more about the recognizer than
@@ -40,6 +49,16 @@ from .benchmark import pitch_match
 AUDIO_EXT = (".wav", ".flac", ".mp3")
 METRICS = ("cer", "wer", "cer_stt", "wer_stt", "utmos", "dnsmos_ovrl", "f0_corr", "f0_rmse_cents", "dur_ratio")
 LOWER_IS_BETTER = {"cer", "wer", "cer_stt", "wer_stt", "f0_rmse_cents"}
+
+
+def asr_input(x: np.ndarray, top_db: float = 40.0, margin_s: float = 0.05) -> np.ndarray:
+    """The clip as the recognizers hear it: silent edges cut, 50 ms of edge kept."""
+    import librosa
+    if len(x) < 2048:
+        return x
+    _, (a, b) = librosa.effects.trim(x, top_db=top_db, frame_length=512, hop_length=128)
+    m = int(margin_s * 16000)
+    return x[max(0, a - m): min(len(x), b + m)]
 
 
 def find_audio(folder: Path, uid: str) -> Path | None:
@@ -70,17 +89,25 @@ class Judges:
             from .stt import MeiteiLonSTT
             self.stt = MeiteiLonSTT(threads=threads)
         self.utmos, self.dnsmos = UTMOS(), DNSMOS()
+        self.tone = None
+        if self.stt is not None:
+            from .tone import ToneMeter
+            self.tone = ToneMeter(self.stt)
 
 
 def score_clip(j: Judges, item: dict, x: np.ndarray, ref: np.ndarray | None) -> dict:
     from .asr import error_counts
-    hyp = j.asr.transcribe(x, 16000)
+    xa = asr_input(x)
+    hyp = j.asr.transcribe(xa, 16000)
     row = {"id": item["id"], "speaker": item.get("speaker"), "style": item.get("style"), "hyp": hyp,
            **error_counts(item["text"], hyp), "utmos": j.utmos(x), **j.dnsmos(x), "dur": len(x) / 16000}
     if j.stt is not None:
-        hyp2 = j.stt.transcribe(x, 16000)
+        from .stt import greedy
+        logp = j.stt.logprobs(xa, 16000)
+        hyp2 = greedy(logp, j.stt.tokens)
         e = error_counts(item["text"], hyp2)
         row.update({"hyp_stt": hyp2, "char_errors_stt": e["char_errors"], "word_errors_stt": e["word_errors"]})
+        row["tone"] = j.tone.measure(item["text"], xa, item.get("speaker"), logp=logp)
     if ref is not None:
         row["dur_ref"] = len(ref) / 16000
         if ref is not x:
@@ -88,7 +115,8 @@ def score_clip(j: Judges, item: dict, x: np.ndarray, ref: np.ndarray | None) -> 
     return row
 
 
-def summarize(rows: list[dict]) -> dict:
+def summarize(rows: list[dict], ref_rows: list[dict] | None = None) -> dict:
+    from .tone import summarize_tone
     if not rows:
         return {"n": 0}
 
@@ -107,11 +135,12 @@ def summarize(rows: list[dict]) -> dict:
     with_ref = [r for r in rows if "dur_ref" in r]
     if with_ref:
         out["dur_ratio"] = sum(r["dur"] for r in with_ref) / sum(r["dur_ref"] for r in with_ref)
+    out.update(summarize_tone(rows, ref_rows))
     return out
 
 
 def score(items: list[dict], systems: list[tuple[str, Path]], out: Path, ref_dir: Path | None,
-          threads: int = 2, stt: bool = True) -> dict:
+          threads: int = 2, stt: bool = True, ref_system: str = "recordings") -> dict:
     results = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
     judges = None
     for name, folder in systems:
@@ -128,13 +157,18 @@ def score(items: list[dict], systems: list[tuple[str, Path]], out: Path, ref_dir
             if rp is not None:
                 ref = x if rp.resolve() == path.resolve() else read16(rp)
             res["rows"].append(score_clip(judges, it, x, ref))
-            res["summary"] = summarize(res["rows"])
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
-        res["summary"] = summarize(res["rows"])
-        print(name, {k: round(v, 3) if isinstance(v, float) else v for k, v in res["summary"].items()}, flush=True)
+        print(name, len(res["rows"]), "clips", flush=True)
+    resummarize(results, ref_system)
     out.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     return results
+
+
+def resummarize(results: dict, ref_system: str = "recordings") -> None:
+    ref_rows = results.get(ref_system, {}).get("rows")
+    for res in results.values():
+        res["summary"] = summarize(res["rows"], ref_rows)
 
 
 def table(results: dict) -> str:
@@ -142,7 +176,10 @@ def table(results: dict) -> str:
             ("cer_stt", "CER (STT) ↓", "{:.3f}"), ("wer_stt", "WER (STT) ↓", "{:.3f}"),
             ("utmos", "UTMOS ↑", "{:.2f}"), ("dnsmos_ovrl", "DNSMOS ↑", "{:.2f}"),
             ("f0_corr", "pitch corr ↑", "{:.3f}"), ("f0_rmse_cents", "pitch RMSE ↓", "{:.0f}"),
-            ("dur_ratio", "time / rec.", "{:.2f}")]
+            ("dur_ratio", "time / rec.", "{:.2f}"), ("tone_auc", "tone AUC ↑", "{:.3f}"),
+            ("tone_gap_st", "tone gap st", "{:.2f}"), ("syl_height_corr", "syl. height corr ↑", "{:.3f}"),
+            ("syl_contour_rmse_st", "syl. contour RMSE st ↓", "{:.2f}"), ("f0_sd_st", "pitch SD st", "{:.2f}"),
+            ("f0_jump_rate", "pitch breaks ↓", "{:.4f}")]
     lines = ["| system | " + " | ".join(c[1] for c in cols) + " |", "|---" * (len(cols) + 1) + "|"]
     for name, res in results.items():
         s = res.get("summary", {})
@@ -202,7 +239,8 @@ def main() -> None:
     s.add_argument("--ref_dir", default=None, help="folder of the real recordings, <id>.wav")
     s.add_argument("--out", required=True)
     s.add_argument("--threads", type=int, default=2)
-    s.add_argument("--no_stt", action="store_true", help="skip the second recognizer (MeiteiLon STT, 1 GB)")
+    s.add_argument("--no_stt", action="store_true", help="skip the second recognizer (MeiteiLon STT, 1 GB) and tone")
+    s.add_argument("--ref_system", default="recordings", help="system the syllable melody is scored against")
     t = sub.add_parser("table")
     t.add_argument("results")
     c = sub.add_parser("compare", help="B minus A, per sentence, with bootstrap intervals")
@@ -214,10 +252,12 @@ def main() -> None:
         items = json.loads(Path(args.items).read_text(encoding="utf-8"))
         systems = [(x.split("=", 1)[0], Path(x.split("=", 1)[1])) for x in args.systems]
         res = score(items, systems, Path(args.out), Path(args.ref_dir) if args.ref_dir else None,
-                    args.threads, not args.no_stt)
+                    args.threads, not args.no_stt, args.ref_system)
         print(table(res))
     elif args.cmd == "table":
-        print(table(json.loads(Path(args.results).read_text(encoding="utf-8"))))
+        res = json.loads(Path(args.results).read_text(encoding="utf-8"))
+        resummarize(res)
+        print(table(res))
     else:
         res = json.loads(Path(args.results).read_text(encoding="utf-8"))
         print(json.dumps(compare(res, args.a, args.b), indent=1))

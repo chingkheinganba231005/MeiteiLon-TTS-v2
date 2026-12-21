@@ -150,11 +150,12 @@ class ToneMeter:
             onset.append(len(s.onset))
         return targets, syl_pos, onset
 
-    def measure(self, text: str, wav16: np.ndarray, speaker: str | None = None) -> dict:
+    def measure(self, text: str, wav16: np.ndarray, speaker: str | None = None, logp: np.ndarray | None = None) -> dict:
+        """logp: MeiteiLon STT's output for this audio, if already computed."""
         ts = self.tok(text)
         S = ts.n_syllables
         targets, syl_pos, onset = self.syllable_targets(ts)
-        logp = self.stt.logprobs(wav16, 16000)
+        logp = self.stt.logprobs(wav16, 16000) if logp is None else logp
         T = len(logp)
         t, st, voiced = _f0_semitones(wav16, speaker)
         out = {"n_syl": S, "f0_sd_st": float(st[voiced].std()) if voiced.sum() > 1 else float("nan")}
