@@ -614,3 +614,6 @@ for doubled letters would break words that do have both syllables, such as ꯊ�
 `assets/spoken_as.json`. Scoring uses the same list, so either spelling counts as right for every system. Both
 recognizers now hear ꯄꯤꯖꯥ in the new voice.
 
+**Second listening.** The same listener heard the version with the typical prompt and the pizza fix on the same 8 sentences:
+the voice change in that clip is gone, and the other new clips sound good. This is one listener who knew which clip was
+which, so it does not replace the blind test.
