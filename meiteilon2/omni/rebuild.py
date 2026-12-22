@@ -1,0 +1,161 @@
+"""v1's melody with OmniVoice's sound.
+
+v1 has the better melody, OmniVoice the better sound. Here a v1 clip is written in OmniVoice's audio
+codes, its first codebooks (the coarse picture: what is said, when, at which pitch) are kept, and
+OmniVoice fills in the others while reading the text and hearing a real recording of the speaker.
+
+  python -m meiteilon2.omni.rebuild MODEL benchmark/rasa40.json REFS_DIR V1_DIR OUT_DIR --keep 1 \
+      [--audio_tokenizer BASE/audio_tokenizer] [--num_step 16] [--guidance 2.0] [--jobs 4] [--bf16] [--ids ...]
+
+V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
+longer than half a second are cut). Finished sentences are skipped. `--keep 0` keeps only v1's length.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+import zlib
+from pathlib import Path
+
+
+def step_sizes(total: int, times: list[float]) -> list[int]:
+    """How many of `total` hidden codes to fill at each step (OmniVoice's schedule)."""
+    out, rem = [], total
+    for k in range(len(times) - 1):
+        n = rem if k == len(times) - 2 else min(math.ceil(total * (times[k + 1] - times[k])), rem)
+        out.append(n)
+        rem -= n
+    return out
+
+
+def fill(model, inputs: dict, start, cfg):
+    """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id)."""
+    import torch
+    from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
+    mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
+    ids, audio = inputs["input_ids"].clone(), inputs["audio_mask"]
+    total = ids.shape[2]
+    ids[0, :, total - frames:] = start
+    batch = torch.full((2, n_books, total), mask_id, dtype=torch.long)
+    batch[0], batch[1, :, :frames] = ids[0], start
+    audio_mask = torch.zeros((2, total), dtype=torch.bool)
+    audio_mask[0], audio_mask[1, :frames] = audio[0], True
+    attention = torch.zeros((2, 1, total, total), dtype=torch.bool)
+    attention[0], attention[1, :, :frames, :frames] = True, True
+    pad = torch.arange(frames, total)
+    attention[1, :, pad, pad] = True
+    tokens = start.clone()
+    layer = torch.arange(n_books).view(-1, 1)
+    times = _get_time_steps(t_start=0.0, t_end=1.0, num_step=cfg.num_step, t_shift=cfg.t_shift).tolist()
+    for n in step_sizes(int((tokens == mask_id).sum()), times):
+        if n <= 0:
+            continue
+        logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
+        pred, score = model._predict_tokens_with_scoring(logits[:1, :, total - frames:], logits[1:, :, :frames], cfg)
+        score = score[0] - layer * cfg.layer_penalty_factor
+        if cfg.position_temperature > 0:
+            score = _gumbel_sample(score, cfg.position_temperature)
+        score = score.masked_fill(tokens != mask_id, -float("inf"))
+        best = score.flatten().topk(n).indices
+        tokens.view(-1)[best] = pred[0].flatten()[best]
+        batch[0, :, total - frames:] = tokens
+        batch[1, :, :frames] = tokens
+    return tokens
+
+
+def main() -> None:
+    import contextlib
+
+    import librosa
+    import numpy as np
+    import soundfile as sf
+    import torch
+    from omnivoice import OmniVoice
+    from omnivoice.models.omnivoice import OmniVoiceGenerationConfig, _resolve_language
+
+    from .labels import allow_free_labels, label
+    from .prepare_rasa import frontend_text
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("model")
+    ap.add_argument("items")
+    ap.add_argument("refs_dir", type=Path)
+    ap.add_argument("v1_dir", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--keep", type=int, default=1, help="codebooks taken from v1 (0 to 7)")
+    ap.add_argument("--audio_tokenizer")
+    ap.add_argument("--ids", nargs="*")
+    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=1, help="parallel CPU workers, one thread each")
+    ap.add_argument("--num_step", type=int, default=16)
+    ap.add_argument("--guidance", type=float, default=2.0)
+    ap.add_argument("--style_labels", action="store_true")
+    ap.add_argument("--bf16", action="store_true", help="half precision, about twice as fast on a CPU with AMX")
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args()
+
+    torch.set_num_threads(1 if a.jobs > 1 else a.threads)
+    model_dir = Path(a.model)
+    tok_dir = model_dir / "audio_tokenizer"
+    if not tok_dir.exists() and a.audio_tokenizer:
+        tok_dir.symlink_to(Path(a.audio_tokenizer).resolve(), target_is_directory=True)
+    model = OmniVoice.from_pretrained(str(model_dir), device_map="cpu", dtype=torch.float32)
+    model.eval()
+    if a.style_labels:
+        allow_free_labels()
+    refs = json.loads((a.refs_dir / "refs.json").read_text(encoding="utf-8"))
+    prompts = {spk: model.create_voice_clone_prompt(ref_audio=str(a.refs_dir / r["wav"]), ref_text=r["text"])
+               for spk, r in refs.items()}
+    items = json.loads(Path(a.items).read_text(encoding="utf-8"))
+    a.out.mkdir(parents=True, exist_ok=True)
+    source = {p.stem: p for p in sorted(a.v1_dir.iterdir()) if p.suffix in (".wav", ".mp3", ".flac")}
+    todo = [it for it in items if it["id"] in source and not (a.out / f"{it['id']}.wav").exists()
+            and (not a.ids or it["id"] in set(a.ids))]
+    cfg = OmniVoiceGenerationConfig(num_step=a.num_step, guidance_scale=a.guidance)
+    sr, hop = model.sampling_rate, model.audio_tokenizer.config.hop_length
+
+    def rebuild(part: list[dict]) -> None:
+        for it in part:
+            torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
+            t0 = time.time()
+            x, _ = librosa.load(source[it["id"]], sr=sr)
+            x = x[: len(x) // hop * hop]
+            rms = float(np.sqrt(np.mean(x ** 2)))
+            if 0 < rms < 0.1:  # the loudness OmniVoice gives its voice prompts
+                x = x * 0.1 / rms
+            half = torch.autocast("cpu", dtype=torch.bfloat16) if a.bf16 else contextlib.nullcontext()
+            with torch.inference_mode():
+                codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
+                codes[a.keep:] = model.config.audio_mask_id
+                p = prompts[it["speaker"]]
+                inputs = model._prepare_inference_inputs(
+                    frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
+                    label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
+                with half:
+                    tokens = fill(model, inputs, codes, cfg)
+                wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
+            path = a.out / f"{it['id']}.wav"
+            tmp = path.with_name(path.stem + ".part.wav")
+            sf.write(tmp, np.asarray(wav, np.float32), sr)
+            tmp.replace(path)
+            print(f"{it['id']} {len(wav) / sr:.1f} s in {time.time() - t0:.1f} s", flush=True)
+
+    if a.jobs <= 1:
+        rebuild(todo)
+        return
+    import multiprocessing as mp
+    todo.sort(key=lambda it: -len(it["text"]))
+    ctx = mp.get_context("fork")
+    procs = [ctx.Process(target=rebuild, args=(todo[k:: a.jobs],)) for k in range(a.jobs)]
+    for p in procs:
+        p.start()
+    for p in procs:
+        p.join()
+    if any(p.exitcode for p in procs):
+        raise SystemExit(f"a worker failed: exit codes {[p.exitcode for p in procs]}")
+
+
+if __name__ == "__main__":
+    main()

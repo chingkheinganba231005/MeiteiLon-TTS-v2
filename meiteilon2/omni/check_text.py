@@ -1,7 +1,7 @@
 """Does each clip say its text? Finds clips with the wrong text attached.
 
-Some Rasa training clips carry the text of another clip. A model trained on them learns to say
-something else than what is written. MeiteiLon STT transcribes every clip; a clip whose
+A few Rasa training clips carry the text of another clip (3 of 2,291 checked, docs/FINDINGS.md 12).
+A model trained on them learns to say something else than what is written. MeiteiLon STT transcribes every clip; a clip whose
 transcript differs from its text by more than `--max_cer` of the characters is listed as wrong.
 
   python -m meiteilon2.omni.check_text raw_train.jsonl [raw_dev.jsonl ...] --out text_check.jsonl [--clean DIR]
@@ -17,9 +17,9 @@ import collections
 import json
 from pathlib import Path
 
-# Clips with the right text have a CER near 0.05, clips with another text near 0.9. Very short
-# texts (single names) can be far off by a few letters, so the line is in the middle.
-MAX_CER = 0.5
+# Clips with the right text have a CER near 0.05, clips with another text start at 0.82. Single names
+# spelled another way reach 0.67, one 0.80: losing a rare name costs less than keeping a wrong text.
+MAX_CER = 0.75
 
 
 def load(path: Path) -> dict[str, dict]:

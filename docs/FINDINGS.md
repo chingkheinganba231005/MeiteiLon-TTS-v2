@@ -371,3 +371,53 @@ The same holds for both voices, and for longer sentences.
 
 `python -m meiteilon2.eval.human_level --recordings DIR --others DIR v1=DIR` (another person)
 `python -m meiteilon2.eval.human_level --recordings DIR --others DIR --pairs benchmark/reread_pairs.json` (same person)
+
+## 11. Learning five times faster (CPU trial 3)
+
+Trial 2 again with a learning rate of 1e-4, OmniVoice's default, instead of 2e-5
+([configs/omni/train_cpu_trial3.json](../configs/omni/train_cpu_trial3.json)). It also ran in bf16 instead of full
+precision, for speed only: the training losses of the first 15 steps agree within 0.2 %. **It is worse.**
+
+| held-out loss | original | trial 2 | trial 3 |
+|---|---|---|---|
+| 30 % hidden | 2.961 | 2.861 | 2.959 |
+| 60 % hidden | 4.051 | 3.893 | 3.961 |
+| 90 % hidden | 5.444 | 5.228 | 5.276 |
+| mean | 4.152 | 3.994 | 4.066 |
+
+* **Worse than trial 2 on 29 of 30 clips** (+0.071, 95 % range +0.060 to +0.083), also worse than trial 2 half way.
+* On the same training batches the loss is 0.13 above trial 2 in the first 35 steps, 0.20 above it around step 70, and
+  comes back to 0.08 as the learning rate falls. One batch is only about 80 seconds of speech, too little for steps
+  this large. **2e-5 stays the setting for batches of this size.** A GPU run has larger batches and needs its own short
+  test of the learning rate.
+
+**The 40 sentences** (`benchmark/scorecard_trial3.json`):
+
+| | recordings | v1 | original | trial 2 | trial 3 |
+|---|---|---|---|---|---|
+| CER / CER (STT) | 0.047 / 0.045 | 0.049 / 0.049 | 0.035 / 0.034 | 0.037 / 0.033 | 0.056 / 0.051 |
+| WER / WER (STT) | 0.233 / 0.233 | 0.228 / 0.242 | 0.182 / 0.189 | 0.218 / 0.197 | 0.247 / 0.237 |
+| UTMOS / low tenth | 3.79 / 3.21 | 3.41 / 2.87 | 3.87 / 3.45 | 3.93 / 3.48 | 3.87 / 3.51 |
+| pitch correlation | | 0.685 | 0.384 | 0.431 | 0.354 |
+| pitch error (cents) | | 245 | 354 | 328 | 351 |
+| tone gap (st) | 2.01 | 2.03 | 1.60 | 1.71 | 1.35 |
+
+* Surely worse than trial 2 on pitch correlation, pitch error and both CERs, surely better on nothing. Surely worse than
+  the original on all four error rates.
+* **The word melody moved the right way again**, but less: first minus last syllable -0.10 semitones (real speakers -0.48,
+  original +0.66, trial 2 -0.30). It is surely below the original (-1.29 to -0.22) and not distinguishable from the
+  recordings. So what trial 2 showed was not chance: Rasa does teach the direction.
+* **The loss alone does not show this.** Trial 3 has a better loss than the original (4.066 against 4.152) and still
+  makes more errors when it speaks. Every trial has to be scored on speech.
+
+## 12. Do Rasa's clips say their text?
+
+While looking for sentences read twice by one speaker (section 10), 13 of 62 clips turned out to say something quite
+different from their text. All 13 share their text with another clip, and all are of the male speaker. So the 2,291
+clips of trial 2 (4.2 hours) were transcribed with MeiteiLon STT and compared with their texts
+(`python -m meiteilon2.omni.check_text`).
+
+* **It is rare: 3 of 2,291 clips** (0.1 %, 20 seconds) have the wrong text, all male, none of them held out. The median
+  character error is 0.03 and nine in ten clips are at or below 0.1; all 30 held-out clips are at or below 0.11.
+* It is common only among clips whose text appears twice: 241 of Rasa's 23,484 training clips.
+* It cannot explain the results of the trials or of v1. The check stays part of the data preparation (`--clean`).
