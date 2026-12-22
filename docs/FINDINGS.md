@@ -548,3 +548,36 @@ more error than before (+0.01 to +0.51 st); in the male voice it leans the right
 * The flat melody is largely fixed. The tone gap now overshoots the recordings, though not surely.
 
 40 sentences are too few to settle the melody lines; rasa300 is being spoken.
+
+## 15. What a native listener heard
+
+A native speaker listened to 8 of the 40 sentences (real speaker, v1, rebuilt, rebuilt with the corrected melody). They
+found the newest voice very good, with three faults. None of the scorecard's lines had shown them.
+
+**1. One clip starts in one voice and changes to another.** `meiteilon2/eval/voice.py` now measures this: a
+speaker-recognition network compares every 1.2 s of a clip with real clips of the speaker (cosine, 1 = same). In that clip
+the new voice scores 0.42 to 0.45 over the first 1.6 s and 0.70 to 0.75 at the end; v1 stays between 0.64 and 0.80.
+It is not only that clip (40 sentences):
+
+| | whole clip | female | male | worst 1.2 s |
+|---|---|---|---|---|
+| recordings | 0.82 | 0.83 | 0.80 | 0.53 |
+| v1 | 0.83 | 0.84 | 0.82 | 0.57 |
+| OmniVoice | 0.72 | 0.77 | 0.66 | 0.47 |
+| rebuilt | 0.70 | 0.76 | 0.65 | 0.40 |
+| rebuilt, corrected melody | 0.69 | 0.75 | 0.64 | 0.41 |
+
+So the voice of v1 is lost in part, and this is a line where the new voice is clearly behind v1. Where it goes (12 sentences):
+
+* **The codec.** v1 through all 8 layers and back scores 0.73 instead of 0.81. Nothing built on these codes can do better
+  than that without a better decoder.
+* **The male voice prompt.** The clip OmniVoice hears is not typical of him: 0.79 against his centre, where his average
+  training clip has 0.87. The new male voice is closer to that one clip (0.69) than to the speaker (0.64).
+
+**2. A swallowed vowel** (ꯍꯟꯊꯔꯛꯄ said as "hantharkpa"). The text is split correctly. v1 makes ꯊ 0.25 s long (0.12 s in the
+recording) and hurries ꯔꯛ, and the new voice takes over v1's timing. It is a single slip and not a habit: over 1,150 syllables
+v1's lengths are right on average for open and closed syllables in every position, and 3 % are more than 1.7 times too long.
+
+**3. ꯄꯤꯖꯖꯥ (pizza) is read as written**, "pijaja"; the real speaker says ꯄꯤꯖꯥ. The spelling is common (11 training clips). A rule
+for doubled letters would break words that do have both syllables, such as ꯊꯥꯖꯖꯕ, so it needs a list of exceptions.
+
