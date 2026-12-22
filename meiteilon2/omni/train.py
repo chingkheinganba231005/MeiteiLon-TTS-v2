@@ -7,6 +7,8 @@
   --grad_checkpointing       recompute activations in the backward pass: about 30 % more compute,
                              activations under 1 GB instead of about 5 GB for 2000 tokens (needed
                              to fine-tune the 0.6B model in 15 GB of memory)
+  --model_only               save the model without the optimizer (2.4 GB a checkpoint instead of 6);
+                             such a run cannot be resumed
 
   python -m meiteilon2.omni.train --train_config configs/omni/train_cpu_trial.json \
       --data_config DATA/data_config.json --output_dir RUN [--freeze_text_embeddings]
@@ -31,6 +33,7 @@ def main() -> None:
     ap.add_argument("--freeze_text_embeddings", action="store_true")
     ap.add_argument("--freeze_layers", type=int, default=0)
     ap.add_argument("--grad_checkpointing", action="store_true")
+    ap.add_argument("--model_only", action="store_true")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0: torch default)")
     a = ap.parse_args()
 
@@ -52,8 +55,11 @@ def main() -> None:
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
     logging.getLogger(__name__).warning("trainable parameters: %.1fM of %.1fM", n_train / 1e6, n_all / 1e6)
     train_loader, eval_loader = build_dataloaders(config, tokenizer)
-    OmniTrainer(model=model, config=config, train_dataloader=train_loader, eval_dataloader=eval_loader,
-                tokenizer=tokenizer).train()
+    trainer = OmniTrainer(model=model, config=config, train_dataloader=train_loader, eval_dataloader=eval_loader,
+                          tokenizer=tokenizer)
+    if a.model_only:  # the model and tokenizer are written separately, right after this call
+        trainer.accelerator.save_state = lambda *args, **kwargs: None
+    trainer.train()
 
 
 if __name__ == "__main__":

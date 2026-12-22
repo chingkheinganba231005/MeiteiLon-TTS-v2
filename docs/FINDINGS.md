@@ -303,3 +303,30 @@ trial 1 ([configs/omni/train_cpu_trial2.json](../configs/omni/train_cpu_trial2.j
 | wrong voice | +0.033 | +0.035 |
 
   The voice label matters, the style label does not. (`dev_loss --labels given plain wrong_style wrong_voice`)
+
+**The 40 sentences, spoken as in trial 1** (trial 2 is given the style label too). Rows in
+`benchmark/scorecard_trial2.json`.
+
+| | recordings | v1 | original | trial 1 | trial 2 |
+|---|---|---|---|---|---|
+| CER / CER (STT) | 0.047 / 0.045 | 0.049 / 0.049 | 0.035 / 0.034 | 0.040 / 0.035 | 0.037 / 0.033 |
+| WER / WER (STT) | 0.233 / 0.233 | 0.228 / 0.242 | 0.182 / 0.189 | 0.192 / 0.189 | 0.218 / 0.197 |
+| UTMOS / low tenth | 3.79 / 3.21 | 3.41 / 2.87 | 3.87 / 3.45 | 3.89 / 3.57 | 3.93 / 3.48 |
+| DNSMOS | 3.24 | 3.26 | 3.38 | 3.37 | 3.37 |
+| pitch correlation | | 0.685 | 0.384 | 0.376 | 0.431 |
+| pitch error (cents) | | 245 | 354 | 334 | 328 |
+| syllable height correlation | | 0.555 | 0.306 | 0.299 | 0.287 |
+| tone gap (st) | 2.01 | 2.03 | 1.60 | 1.36 | 1.71 |
+| pitch movement (st) | 3.58 | 2.97 | 3.24 | 2.82 | 2.96 |
+| time / recording | 1.00 | 1.01 | 0.96 | 0.97 | 0.96 |
+
+* **Against the original model** (same settings) two of the 17 lines are surely better, naturalness (+0.06, only just)
+  and pitch error (-27 cents). The other 15 are too close to call, and WER leans the wrong way (0.182 to 0.218).
+* **Most of trial 1's flatness is gone.** Pitch movement of whole clips, female voice: 3.04 original, 2.08 trial 1, 2.66
+  trial 2, 2.63 in the training clips. Male: 2.85, 2.63, 2.71, 3.19. Against trial 1 no line of the scorecard is a sure
+  difference on 40 sentences.
+* **Against v1** it is surely better on six lines (naturalness and its low tenth, clarity, both CERs, bad clips) and
+  surely worse on the four melody lines (pitch correlation and error, syllable height and contour).
+* **Still no GPU run.** Longer training lowers the loss, but the speech has not yet followed it far enough. The weights moved
+  by only 0.03 % in trial 2, so the next question is whether the melody follows when the model learns more. Trial 3 is trial 2
+  with a learning rate of 1e-4 instead of 2e-5 and nothing else changed.
