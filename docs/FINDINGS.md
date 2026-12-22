@@ -341,25 +341,33 @@ trial 1 ([configs/omni/train_cpu_trial2.json](../configs/omni/train_cpu_trial2.j
 ## 10. What a real person scores on the melody lines
 
 Pitch correlation and pitch error compare a system with **one** recording of the sentence. People do not all read
-a sentence with the same melody, so what would a real person score? For 46 of the 300 test sentences the other
-Rasa speaker also recorded the text (`benchmark/human_pairs.json`). That recording takes the place of a system:
+a sentence with the same melody, so what would a real person score?
 
-| 46 sentences | pitch correlation | pitch error (cents) |
-|---|---|---|
-| a second real person | 0.51 | 344 |
-| v1 | 0.70 | 256 |
+* **Another person:** for 46 of the 300 test sentences the other Rasa speaker also recorded the text
+  (`benchmark/human_pairs.json`).
+* **The same person again:** 23 sentences of 6 to 20 words that one speaker recorded twice in Rasa's
+  training files (`benchmark/reread_pairs.json`).
+
+| | sentences | pitch correlation | pitch error (cents) |
+|---|---|---|---|
+| the same person, second reading | 23 | 0.74 | 198 |
+| another person | 46 | 0.51 | 344 |
+| v1 | 46 | 0.70 | 256 |
+| OmniVoice (sections 5 to 9) | 40 | 0.38 to 0.45 | 328 to 354 |
 
 v1 is surely closer to the recording than the second person is (+0.20, 95 % range +0.13 to +0.26; 88 cents, 55 to 123).
 The same holds for both voices, and for longer sentences.
 
-* **A high score here does not mean "more human".** A system that learned one speaker's usual melody comes closer to
-  that speaker's recording than another person does. v1 does this while its melody is too flat in other ways (section 4).
-* **OmniVoice's level (0.38 to 0.45 on the 40 sentences) is near a second person's, not far below people.** On the
-  sentences themselves this still has to be measured: only 7 of the 40 have a second reading.
-* What this does not show: the second person is of the other sex, and has another way of speaking. The same speaker
-  reading the sentence twice would come closer. Rasa has 84 texts read more than once by one voice, to be measured next.
+* **These lines measure closeness to one speaker, not "being human".** A system that learned a speaker's usual melody
+  comes closer to that speaker than another person does. v1 does this while its melody is too flat in other ways (section 4).
+* **The target is the same person's second reading, about 0.74.** A voice that copies a speaker should also copy that
+  speaker's melody. v1 is close to this. OmniVoice at 0.38 to 0.45 is far below it, at the level of another person.
+* The female speaker repeats her melody closely (0.86, 146 cents, 14 sentences), the male speaker less so (0.55, 280
+  cents, 9 sentences). The sentences are not the same ones in every row, and most of the re-readings are short news
+  sentences, so 0.74 is a guide and not an exact limit.
 * It agrees with section 4: syllable heights of the two people correlate at 0.34, v1 with its speaker at 0.55.
 * The lines that compare whole groups of syllables with the recordings (tone gap, tone AUC, pitch movement, melody by
   position) do not have this problem.
 
-`python -m meiteilon2.eval.human_level --recordings DIR --others DIR v1=DIR`
+`python -m meiteilon2.eval.human_level --recordings DIR --others DIR v1=DIR` (another person)
+`python -m meiteilon2.eval.human_level --recordings DIR --others DIR --pairs benchmark/reread_pairs.json` (same person)

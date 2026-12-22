@@ -4,6 +4,8 @@ The scorecard compares a system's melody with one recording of the sentence. Peo
 a sentence with the same melody, so this measures what a real person scores: benchmark/human_pairs.json
 lists test sentences that the other Rasa speaker also recorded (those recordings are Rasa training
 clips: they are used here only for measuring, and never enter v2's training data).
+benchmark/reread_pairs.json (--pairs) lists sentences that one speaker recorded twice in Rasa's
+training files: how closely a person repeats their own melody.
 
   python -m meiteilon2.eval.human_level --recordings DIR --others DIR SYSTEM=DIR ...
 

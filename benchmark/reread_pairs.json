@@ -1,0 +1,209 @@
+[
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_00463",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_00394",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_00984",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_00826",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_01585",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_01185",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_00466",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_00417",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_00991",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_00833",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_00996",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_01091",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_01073",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_01166",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NEWS_01367",
+  "speaker": "M",
+  "other": "MNI_M_NEWS_00443",
+  "other_speaker": "M",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_M_NAMES_00280",
+  "speaker": "M",
+  "other": "MNI_M_NAMES_00281",
+  "other_speaker": "M",
+  "style": "PROPER NOUN",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NAMES_00280",
+  "speaker": "F",
+  "other": "MNI_F_NAMES_00287",
+  "other_speaker": "F",
+  "style": "PROPER NOUN",
+  "words": 9
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NAMES_00284",
+  "speaker": "F",
+  "other": "MNI_F_NAMES_00295",
+  "other_speaker": "F",
+  "style": "PROPER NOUN",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NAMES_02575",
+  "speaker": "F",
+  "other": "MNI_F_NAMES_02576",
+  "other_speaker": "F",
+  "style": "PROPER NOUN",
+  "words": 8
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00002",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00683",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00078",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00290",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00104",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00518",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 6
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00243",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00680",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 16
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00305",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00691",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 7
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00306",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00692",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 7
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00307",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00693",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 9
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00308",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00694",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 10
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00685",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00822",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 14
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00686",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00823",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 10
+ },
+ {
+  "set": "rasa train",
+  "id": "MNI_F_NEWS_00687",
+  "speaker": "F",
+  "other": "MNI_F_NEWS_00824",
+  "other_speaker": "F",
+  "style": "NEWS",
+  "words": 7
+ }
+]
