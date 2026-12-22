@@ -331,6 +331,32 @@ def melody_by_position(items: list[dict], ref_rows: list[dict], rows: list[dict]
     return out
 
 
+def word_tilt(items: list[dict], systems: dict[str, list[dict]], ref: str, n_boot: int = 2000, seed: int = 0) -> dict:
+    """The direction of the melody inside words: local height of the first syllable minus that of the last
+    (semitones; words at a punctuation break left out), on the sentences every system has, over the
+    syllables all of them voice. With the 95 % interval of the difference from system `ref`."""
+    from ..frontend.tokenizer import Tokenizer
+    tok, h = Tokenizer(), FEATURE_NAMES.index("local_height")
+    tone = {n: {r["id"]: r.get("tone") or {} for r in rows} for n, rows in systems.items()}
+    ends = {}
+    for it in items:
+        ts = [tone[n].get(it["id"], {}) for n in systems]
+        if not all(t.get("aligned") and "feat" in t for t in ts) or len({len(t["feat"]) for t in ts}) != 1:
+            continue
+        ok = np.array([t["valid"] for t in ts], bool).all(0)
+        pos = np.array(syllable_positions(it["text"], tok))
+        f = np.array([np.array(t["feat"])[:, h] for t in ts])
+        first, last = ok & (pos == "word-initial"), ok & (pos == "word-final")
+        ends[it["id"]] = np.array([[first.sum()] * len(ts), f[:, first].sum(1), [last.sum()] * len(ts), f[:, last].sum(1)])
+    E = np.array([ends[i] for i in sorted(ends)])  # sentence x (count, sum, count, sum) x system
+    tilt = lambda e: e[..., 1, :] / e[..., 0, :] - e[..., 3, :] / e[..., 2, :]
+    pick = np.random.default_rng(seed).integers(0, len(E), (n_boot, len(E)))
+    boots, point, r = tilt(E[pick].sum(1)), tilt(E.sum(0)), list(systems).index(ref)
+    return {n: {"tilt": float(point[k]), "sentences": len(E),
+                "ci95_from_ref": [float(x) for x in np.percentile(boots[:, k] - boots[:, r], [2.5, 97.5])]}
+            for k, n in enumerate(systems)}
+
+
 def position_table(res: dict) -> str:
     lines = ["| position | syllables | " + " | ".join(f"{f} (real / system)" for f in FEATURE_NAMES) + " |",
              "|---" * (len(FEATURE_NAMES) + 2) + "|"]
@@ -357,6 +383,9 @@ def main() -> None:
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     print(position_table(melody_by_position(items, res[a.ref_system]["rows"], res[a.system]["rows"])))
     print("\nSemitones. ≠: the 95 % interval of the difference excludes 0 (sentences resampled).")
+    print("\nFirst minus last syllable of a word (local height):")
+    for n, x in word_tilt(items, {n: v["rows"] for n, v in res.items()}, a.ref_system).items():
+        print(f"  {n:12s} {x['tilt']:+.2f}   from {a.ref_system}: {x['ci95_from_ref'][0]:+.2f} to {x['ci95_from_ref'][1]:+.2f}")
 
 
 if __name__ == "__main__":

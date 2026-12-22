@@ -327,6 +327,13 @@ trial 1 ([configs/omni/train_cpu_trial2.json](../configs/omni/train_cpu_trial2.j
   difference on 40 sentences.
 * **Against v1** it is surely better on six lines (naturalness and its low tenth, clarity, both CERs, bad clips) and
   surely worse on the four melody lines (pitch correlation and error, syllable height and contour).
+* **It learned the direction of Manipuri word melody.** Pitch of a word's first syllable minus its last (local
+  height, semitones; `python -m meiteilon2.eval.tone`): real speakers -0.48, the original +0.66, trial 1 +0.20, trial 2
+  -0.30, v1 -0.66. The original is surely wrong (+0.55 to +1.73 above the recordings). Trial 2 surely moved (-1.58 to
+  -0.44 from the original) and is no longer distinguishable from the recordings. This was noticed after looking at the
+  results, so it counts only if trial 3 shows it again.
+* **Word endings are still flat.** Curvature of a word's last syllable: recordings -3.4, v1 -1.0, trial 2 -0.3. The lift
+  before a comma is partly back (local height +0.58 real, -0.69 original, +0.07 trial 2; only 18 commas).
 * **Still no GPU run.** Longer training lowers the loss, but the speech has not yet followed it far enough. The weights moved
   by only 0.03 % in trial 2, so the next question is whether the melody follows when the model learns more. Trial 3 is trial 2
   with a learning rate of 1e-4 instead of 2e-5 and nothing else changed.
@@ -351,6 +358,7 @@ The same holds for both voices, and for longer sentences.
   sentences themselves this still has to be measured: only 7 of the 40 have a second reading.
 * What this does not show: the second person is of the other sex, and has another way of speaking. The same speaker
   reading the sentence twice would come closer. Rasa has 84 texts read more than once by one voice, to be measured next.
+* It agrees with section 4: syllable heights of the two people correlate at 0.34, v1 with its speaker at 0.55.
 * The lines that compare whole groups of syllables with the recordings (tone gap, tone AUC, pitch movement, melody by
   position) do not have this problem.
 

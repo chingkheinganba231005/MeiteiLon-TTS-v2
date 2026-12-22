@@ -60,3 +60,19 @@ def test_gate_passes_only_when_better_everywhere():
     assert gate(res, "v1", "good", items, n_boot=200)["pass"]
     g = gate(res, "v1", "mixed", items, n_boot=200)
     assert not g["pass"] and g["lines"]["cer"]["verdict"] == "worse" and g["lines"]["utmos"]["verdict"] == "better"
+
+
+def test_word_tilt_finds_the_direction_inside_words():
+    from meiteilon2.eval.tone import FEATURE_NAMES, syllable_positions, word_tilt
+    items = [{"id": str(i), "text": "ꯃꯅꯤꯄꯨꯔ ꯃꯅꯤꯄꯨꯔ ꯃꯅꯤꯄꯨꯔ ꯫"} for i in range(4)]
+    pos = syllable_positions(items[0]["text"])
+    assert "word-initial" in pos and "word-final" in pos
+
+    def rows(first, last):
+        feat = [[0.0] * len(FEATURE_NAMES) for _ in pos]
+        for f, p in zip(feat, pos):
+            f[FEATURE_NAMES.index("local_height")] = {"word-initial": first, "word-final": last}.get(p, 0.0)
+        return [{"id": it["id"], "tone": {"aligned": True, "feat": feat, "valid": [1] * len(pos)}} for it in items]
+    res = word_tilt(items, {"real": rows(-1.0, 0.5), "other": rows(1.0, 0.0)}, "real")
+    assert res["real"]["tilt"] == -1.5 and res["other"]["tilt"] == 1.0
+    assert res["other"]["ci95_from_ref"] == [2.5, 2.5] and res["other"]["sentences"] == 4
