@@ -421,3 +421,47 @@ clips of trial 2 (4.2 hours) were transcribed with MeiteiLon STT and compared wi
   character error is 0.03 and nine in ten clips are at or below 0.1; all 30 held-out clips are at or below 0.11.
 * It is common only among clips whose text appears twice: 241 of Rasa's 23,484 training clips.
 * It cannot explain the results of the trials or of v1. The check stays part of the data preparation (`--clean`).
+
+## 13. v1's melody with OmniVoice's sound
+
+v1 has the better melody (sections 4 and 9), OmniVoice the better sound. OmniVoice writes speech in 8 layers of audio
+codes, 25 frames a second. **Where is the melody in them?** v1's 40 sentences were written in these codes and played back
+from the first layers only:
+
+| v1's speech played from | pitch correlation | pitch error (cents) | UTMOS |
+|---|---|---|---|
+| the original clip | 0.685 | 245 | 3.41 |
+| all 8 layers | 0.682 | 243 | 3.55 |
+| the first 4 | 0.661 | 252 | 3.53 |
+| the first 2 | 0.636 | 257 | 3.14 |
+| the first alone | 0.629 | 263 | 1.99 |
+
+Most of the melody is in the first layer, and the sound quality is in the others. So: **keep v1's first layer, and let
+OmniVoice fill in the other seven** while it reads the text and hears a real recording of the speaker
+(`python -m meiteilon2.omni.rebuild`). No training was needed. The model is trial 2's; 16 steps, bf16.
+
+The number of layers to keep was chosen on 12 of the 40 sentences (keeping 2: UTMOS 3.88 and CER 0.050; keeping 1: 3.99
+and 0.038), so those 12 are not independent of that choice.
+
+**All 40 sentences** (`benchmark/scorecard_rebuild.json`):
+
+| | recordings | v1 | OmniVoice | trial 2 | v1 rebuilt |
+|---|---|---|---|---|---|
+| CER / CER (STT) | 0.047 / 0.045 | 0.049 / 0.049 | 0.039 / 0.031 | 0.037 / 0.033 | 0.034 / 0.038 |
+| WER / WER (STT) | 0.233 / 0.233 | 0.228 / 0.242 | 0.189 / 0.165 | 0.218 / 0.197 | 0.185 / 0.199 |
+| UTMOS / low tenth | 3.79 / 3.21 | 3.41 / 2.87 | 3.91 / 3.39 | 3.93 / 3.48 | 3.92 / 3.48 |
+| DNSMOS | 3.24 | 3.26 | 3.41 | 3.37 | 3.24 |
+| pitch correlation | | 0.685 | 0.448 | 0.431 | 0.673 |
+| pitch error (cents) | | 245 | 335 | 328 | 247 |
+| syllable height correlation | | 0.555 | 0.347 | 0.287 | 0.522 |
+| tone gap (st) | 2.01 | 2.03 | 1.55 | 1.71 | 1.96 |
+| pitch movement (st) | 3.58 | 2.97 | 3.43 | 2.96 | 2.99 |
+
+* **Against v1: surely better on 7 of the 17 lines, surely worse on none.** Better: naturalness and its low tenth, bad
+  clips (17 % to 0), and all four error rates. The melody lines and DNSMOS are level, most of them a little behind.
+* **Against OmniVoice** it is surely better on five lines (the four that compare melody with the recording, and sentence
+  length) and surely worse on four: DNSMOS (-0.17), both error rates of MeiteiLon STT, and pitch movement.
+* **Not enough yet for the goal**: better than both on every line.
+* It inherits v1's melody with its faults: the last syllable of a word is too flat, and the lift before a comma is
+  missing.
+

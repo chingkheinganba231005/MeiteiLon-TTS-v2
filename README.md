@@ -73,6 +73,17 @@ So there are about 72 clean hours from 4 voices. The IndicVoices sets have the m
 
 ## Results so far
 
+- **v1's melody with OmniVoice's sound.** The best voice so far, and it needed no new training. OmniVoice writes speech in 8 layers of codes, and the first layer holds most of the melody. v1 speaks the sentence, its first layer is kept, and OmniVoice fills in the other seven in the real speaker's voice. On 40 test sentences:
+
+  | | v1 | OmniVoice | combined |
+  |---|---|---|---|
+  | naturalness (UTMOS) | 3.41 | 3.91 | 3.92 |
+  | melody match with the recording | 0.69 | 0.45 | 0.67 |
+  | character errors | 4.9 % | 3.9 % | 3.4 % |
+  | bad clips | 17 % | 0 % | 0 % |
+  | clarity (DNSMOS) | 3.26 | 3.41 | 3.24 |
+
+  Against v1 it is surely better on 7 of the 17 lines and surely worse on none. Against OmniVoice it is better on 5 and worse on 4, so the goal is not reached yet.
 - **Sentence length.** OmniVoice decides how long a sentence lasts with a fixed rule, and it is usually too short. A small model built on the Manipuri syllable parser and fitted on 23,401 real clips is closer. Average error on 300 held-out sentences: **8.2 %**, against 9.4 % for v1 and 11.8 % for OmniVoice's rule. It has to know the speaking style; without it the error is 10.5 %.
 - **Training trials of OmniVoice on a CPU.** Trial 1 (34 minutes of speech) lowered the loss on unheard clips from 4.16 to 4.01 but made the melody flatter. Trial 2 (4 hours, all emotions) reached 3.99 and brought most of the pitch movement back. It is clearer and more natural than v1, and it learned which way Manipuri pitch moves inside a word, which the original model gets wrong. On the four lines that compare melody with the recording it is still surely behind v1, so there is no GPU run yet. Trial 3 learned five times faster and got worse on both the loss and the speech, but moved the melody inside words the right way again.
 - **What a real person scores on melody.** For 46 test sentences a second person's recording was put in the place of a system. It matches the first recording less closely than v1 does (pitch correlation 0.51 against 0.70). The same person reading a sentence twice (23 sentences) matches at 0.74. So v1 is already close to how a speaker repeats their own melody, and OmniVoice (0.38 to 0.45) still has a long way to go.
@@ -87,7 +98,7 @@ Every measurement, with its method, is in [docs/FINDINGS.md](docs/FINDINGS.md).
 |---|---|---|
 | 1 | Scorecard and listening test | scorecard works; listening test built, not online yet |
 | 2 | Data: survey, cleaning, quality labels | survey done |
-| 3 | Choose the base model: OmniVoice, F5-TTS or CosyVoice | OmniVoice: three CPU trials done, melody not good enough yet |
+| 3 | Choose the base model: OmniVoice, F5-TTS or CosyVoice | OmniVoice: three CPU trials done; combined with v1's melody it is the best voice so far |
 | 4 | Main training: all data, tone, emotion, paragraphs | |
 | 5 | Phone version that runs offline | |
 | 6 | Voice cloning, with consent and a watermark | |
@@ -141,6 +152,8 @@ This needs its own environment, with torch 2.11, torchaudio and `pip install omn
 4. `python -m meiteilon2.omni.dev_loss` compares the loss of several checkpoints on held-out clips. With `--labels given plain wrong_style wrong_voice` it also shows whether the model uses its style and voice labels.
 5. `python -m meiteilon2.omni.generate` speaks a test set, ready for the scorecard. `--length_model assets/length_model.json` uses the Manipuri sentence lengths.
 
+6. `python -m meiteilon2.omni.rebuild` gives v1's speech OmniVoice's sound (`--keep 1`), from a folder of v1's clips.
+
 Each command lists its options with `--help`.
 
 ## Test sets
@@ -163,7 +176,7 @@ These sentences are kept out of v2's training data.
 | `meiteilon2/tone/`, `assets/tone_lexicon.json` | the tone lexicon discovered in v1: 4,900 words, level or falling |
 | `meiteilon2/eval/` | the scorecard, the tone score and the release check |
 | `meiteilon2/data/`, `benchmark/survey/` | the data survey and its result for every clip |
-| `meiteilon2/omni/`, `configs/omni/` | OmniVoice: data preparation, training, speaking, sentence lengths |
+| `meiteilon2/omni/`, `configs/omni/` | OmniVoice: data preparation, training, speaking, sentence lengths, rebuilding v1's speech |
 | `meiteilon2/baselines/` | v1 from its released ONNX files |
 | `meiteilon2/beng/` | Bengali script to Meitei Mayek, for the IndicTTS transcripts |
 | `benchmark/` | test sets and scores |

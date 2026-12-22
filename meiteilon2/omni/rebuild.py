@@ -8,7 +8,8 @@ OmniVoice fills in the others while reading the text and hearing a real recordin
       [--audio_tokenizer BASE/audio_tokenizer] [--num_step 16] [--guidance 2.0] [--jobs 4] [--bf16] [--ids ...]
 
 V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
-longer than half a second are cut). Finished sentences are skipped. `--keep 0` keeps only v1's length.
+longer than half a second are cut). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
+keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them.
 """
 from __future__ import annotations
 
@@ -27,6 +28,16 @@ def step_sizes(total: int, times: list[float]) -> list[int]:
         n = rem if k == len(times) - 2 else min(math.ceil(total * (times[k + 1] - times[k])), rem)
         out.append(n)
         rem -= n
+    return out
+
+
+def keep_only(codes, books: int, every: int, mask_id: int):
+    """v1's codes with everything hidden except the first `books` codebooks at every `every`-th frame."""
+    out = codes.clone()
+    out[books:] = mask_id
+    if every > 1:
+        import torch
+        out[:, torch.arange(codes.shape[1]) % every != 0] = mask_id
     return out
 
 
@@ -85,6 +96,7 @@ def main() -> None:
     ap.add_argument("v1_dir", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--keep", type=int, default=1, help="codebooks taken from v1 (0 to 7)")
+    ap.add_argument("--every", type=int, default=1, help="take them only at every N-th frame (25 frames a second)")
     ap.add_argument("--audio_tokenizer")
     ap.add_argument("--ids", nargs="*")
     ap.add_argument("--threads", type=int, default=4)
@@ -128,7 +140,7 @@ def main() -> None:
             half = torch.autocast("cpu", dtype=torch.bfloat16) if a.bf16 else contextlib.nullcontext()
             with torch.inference_mode():
                 codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
-                codes[a.keep:] = model.config.audio_mask_id
+                codes = keep_only(codes, a.keep, a.every, model.config.audio_mask_id)
                 p = prompts[it["speaker"]]
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
