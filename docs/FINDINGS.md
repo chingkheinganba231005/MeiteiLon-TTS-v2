@@ -275,3 +275,31 @@ melody has to be learned.
 improved. Next on the CPU, trial 2: about five times the speech with emotions included, twice the steps, and a
 speaking-style label on every clip (`meiteilon2/omni/labels.py`), so a news reader, a conversation and an angry
 voice are not averaged into one melody. Measured on the same held-out clips and sentences.
+
+## 9. More speech, all emotions and style labels (CPU trial 2)
+
+2,261 Rasa clips (4.1 hours, both voices in equal parts, every emotion), each with a label such as "female,
+conversation" or "male, angry". 280 steps in 74 minutes, about one and a half passes over the data, otherwise as
+trial 1 ([configs/omni/train_cpu_trial2.json](../configs/omni/train_cpu_trial2.json)). Same 30 held-out clips, same masks.
+
+| held-out loss | original | trial 1 | trial 2, half way | trial 2, end |
+|---|---|---|---|---|
+| 30 % hidden | 2.961 | 2.882 | 2.897 | 2.861 |
+| 60 % hidden | 4.051 | 3.918 | 3.932 | 3.893 |
+| 90 % hidden | 5.444 | 5.220 | 5.290 | 5.228 |
+| mean | 4.152 | 4.007 | 4.039 | 3.994 |
+
+(Trial 1 with the plain label it was trained on, the others with the style label.)
+
+* **Training longer helps.** The end is better than half way on all 30 clips (-0.045, 95 % range -0.056 to -0.036).
+* **Seven times the speech is not clearly better than trial 1** at this length of training (-0.013, range -0.026 to
+  +0.001).
+* **The style label is not used yet.** The same clips scored again with another label:
+
+| change in loss against the right label | original | trial 2, end |
+|---|---|---|
+| style left out | +0.006 | +0.001 (not sure) |
+| wrong style | +0.003 | +0.001 (not sure) |
+| wrong voice | +0.033 | +0.035 |
+
+  The voice label matters, the style label does not. (`dev_loss --labels given plain wrong_style wrong_voice`)

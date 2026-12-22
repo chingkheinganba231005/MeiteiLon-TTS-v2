@@ -137,7 +137,7 @@ This needs its own environment, with torch 2.11, torchaudio and `pip install omn
 1. `python -m meiteilon2.omni.prepare_rasa` prepares the clips and leaves out every test sentence.
 2. `python -m omnivoice.scripts.extract_audio_tokens` turns the audio into tokens. On a CPU, set `OMP_NUM_THREADS=1`.
 3. `python -m meiteilon2.omni.train` trains. [configs/omni/train_cpu_trial.json](configs/omni/train_cpu_trial.json) is the CPU trial's configuration.
-4. `python -m meiteilon2.omni.dev_loss` compares the loss of several checkpoints on held-out clips.
+4. `python -m meiteilon2.omni.dev_loss` compares the loss of several checkpoints on held-out clips. With `--labels given plain wrong_style wrong_voice` it also shows whether the model uses its style and voice labels.
 5. `python -m meiteilon2.omni.generate` speaks a test set, ready for the scorecard. `--length_model assets/length_model.json` uses the Manipuri sentence lengths.
 
 Each command lists its options with `--help`.
