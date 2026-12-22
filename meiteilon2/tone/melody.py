@@ -169,9 +169,10 @@ def move(nets: list, prep: dict, data: list[dict]) -> list[np.ndarray]:
 class MelodyCorrector:
     """`V1TTS.melody_source`: what to add to v1's plan, in the plan's units."""
 
-    def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0):
+    def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0, height: float = 1.0):
         """tone_shift 1 takes out the network's average push per tone class (v1's voice already makes that
-        contrast, so adding it again overdoes the tones); 0 keeps it. strength scales the rest of the change."""
+        contrast, so adding it again overdoes the tones); 0 keeps it. strength scales the rest of the change, and
+        height scales the part of it that moves whole syllables up or down (v1's voice already gets most of that)."""
         import torch
 
         from ..eval.tone import LEXICON
@@ -186,6 +187,7 @@ class MelodyCorrector:
         self.lexicon = ToneLexicon.load(LEXICON)
         self.strength = strength
         self.tone_shift = tone_shift
+        self.height = height
         self.class_mean = {int(k): float(v) for k, v in zip(d.get("class_ids", []), d.get("class_mean", []))}
         if tone_shift and not self.class_mean:
             raise ValueError(f"{path} has no class means: run `python -m meiteilon2.tone.melody classes`")
@@ -198,7 +200,9 @@ class MelodyCorrector:
         x["mean_plan"] = x["mean_plan"] - x["mean_plan"].mean()
         d = move(self.nets, self.prep, [x])[0]
         push = np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None]
-        d = self.strength * (d - push) + (1 - self.tone_shift) * push
+        rest = d - push
+        level = rest.mean(1, keepdims=True)
+        d = self.strength * (self.height * level + rest - level) + (1 - self.tone_shift) * push
         return (d - d.mean()) / ST_PER_UNIT
 
 

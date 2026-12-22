@@ -6,7 +6,7 @@ fixed seed, so two models compared on the same sentences get the same random dra
 
   python -m meiteilon2.omni.generate MODEL benchmark/rasa40.json REFS_DIR OUT \
       [--audio_tokenizer BASE/audio_tokenizer] [--max N] [--num_step 32] [--guidance 2.0] [--jobs 4] \
-      [--length_model assets/length_model.json]
+      [--length_model assets/length_model.json] [--bf16]
 
 With `--length_model` each sentence gets the length `length.py` predicts for its speaker and style;
 without it, OmniVoice's own rule.
@@ -50,6 +50,7 @@ def main() -> None:
     ap.add_argument("--length_model", help="assets/length_model.json; default: OmniVoice's own rule")
     ap.add_argument("--style_labels", action="store_true", help="tell the model the speaker and style (omni/labels.py)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--bf16", action="store_true", help="half precision, about twice as fast on a CPU with AMX")
     a = ap.parse_args()
 
     # Workers are forked: the parent must not have started an OpenMP thread pool before that.
@@ -75,12 +76,22 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     todo = [it for it in items[: a.max] if not (a.out / f"{it['id']}.wav").exists()]
 
+    import contextlib
+    half = (lambda: torch.autocast("cpu", dtype=torch.bfloat16)) if a.bf16 else contextlib.nullcontext
+    if a.bf16:  # turning codes into sound stays in full precision, as in rebuild.py
+        decode = model._decode_and_post_process
+
+        def full_precision_decode(*args, **kwargs):
+            with torch.autocast("cpu", enabled=False):
+                return decode(*args, **kwargs)
+        model._decode_and_post_process = full_precision_decode
+
     def speak(part: list[dict]) -> None:
         for it in part:
             path = a.out / f"{it['id']}.wav"
             torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
             t0 = time.time()
-            with torch.inference_mode():
+            with torch.inference_mode(), half():
                 wav = model.generate(text=frontend_text(it["text"]), language="mni",
                                      voice_clone_prompt=prompts[it["speaker"]],
                                      instruct=label(it["speaker"], it.get("style")) if a.style_labels else None,

@@ -7,7 +7,8 @@ OmniVoice fills in the others while reading the text and hearing a real recordin
   python -m meiteilon2.omni.rebuild MODEL benchmark/rasa40.json REFS_DIR V1_DIR OUT_DIR --keep 1 \
       [--audio_tokenizer BASE/audio_tokenizer] [--num_step 16] [--guidance 2.0] [--jobs 4] [--bf16] [--ids ...]
 
-V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
+REFS_DIR/refs.json has a prompt per speaker ("F", "M"); a key such as "F_CONV" gives that speaker's sentences of that style
+their own prompt. V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
 longer than half a second are cut). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
 keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them.
 """
@@ -141,7 +142,7 @@ def main() -> None:
             with torch.inference_mode():
                 codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
                 codes = keep_only(codes, a.keep, a.every, model.config.audio_mask_id)
-                p = prompts[it["speaker"]]
+                p = prompts.get(f'{it["speaker"]}_{(it.get("style") or "").upper()}', prompts[it["speaker"]])
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
                     label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)

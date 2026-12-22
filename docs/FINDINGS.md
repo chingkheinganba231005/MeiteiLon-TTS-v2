@@ -713,3 +713,45 @@ typical prompt. "Fixed" takes out 0.65 of the tone push (section 16).
   voice, clarity does not rise with a faster speaking rate.
 * `MelodyCorrector(strength=...)` now scales the melody change apart from the tone push, and `v1_onnx --melody_strength`
   sets it.
+
+## 18. OmniVoice with the same prompts, and how much of the melody correction reaches v1's voice
+
+**A fair OmniVoice.** The OmniVoice clips used so far come from v1's benchmark, made with a prompt we do not know. OmniVoice's
+own model was run again on the 40 sentences with the same typical prompts as the new voice (32 steps, its own length rule;
+`omni/generate.py --bf16`, bench/dev40.json "omni_c1"):
+
+| | v1 | OmniVoice (v1's benchmark) | OmniVoice, same prompts | new voice (fixed, 32 steps) |
+|---|---|---|---|---|
+| character errors / (STT) | 4.9 / 4.9 % | 3.9 / 3.0 % | 3.3 / 3.3 % | 3.5 / 3.5 % |
+| naturalness (UTMOS) / worst tenth | 3.41 / 2.87 | 3.91 / 3.39 | **4.02 / 3.68** | 3.94 / 3.60 |
+| clarity (DNSMOS) | 3.26 | 3.41 | 3.28 | 3.23 |
+| melody match | 0.685 | 0.448 | 0.518 | **0.694** |
+| pitch error, cents | **245** | 335 | 329 | 249 |
+| syllable height match | 0.555 | 0.347 | 0.376 | **0.571** |
+| pitch movement (recordings 3.58) | 2.97 | 3.43 | **3.56** | 3.28 |
+| likeness to the speaker | 0.83 | 0.72 | 0.79 | 0.78 |
+
+With the same prompts the clarity gap to OmniVoice is 0.05, not 0.18, but this OmniVoice is more natural (4.02). Against it
+the new voice is surely better on the melody lines and behind (not sure) on naturalness, clarity, errors and pitch movement.
+v1 and OmniVoice sit at the two ends: v1 with a flat but safe melody (small pitch error), OmniVoice with lively but wrong
+pitch. Beating both on every line needs a melody that follows the speaker more closely, about 0.72 (section 16).
+
+**What does not lift clarity.** OmniVoice's original model instead of trial 2 for the rebuild: 3.23 (its melody match is
+higher, 0.708, and the pitch error 246, nearly v1's). OmniVoice on its own with only v1's length kept: 3.29, with the melody
+gone (0.44). Matching the sound balance of OmniVoice or of the recordings: no change (DNSMOS of ours 3.28 -> 3.27, of
+OmniVoice's 3.42 -> 3.38 with our balance). Clarity is the same for calm and emotional sentences.
+
+**How the correction reaches v1's voice** (1,028 syllables, v1 without and with the correction from the same seeds,
+against the recordings). Per syllable the change was split into height, slope and curvature:
+
+| | planned change, sd | change in v1's speech, sd | share that reaches the speech | best size |
+|---|---|---|---|---|
+| height | 0.84 st | 0.95 st | 0.69 | **0.37** |
+| slope | 0.77 | 2.73 | 0.64 | 1.11 |
+| curvature | 1.15 | 8.30 | 0.93 | 0.74 |
+
+Most of a planned change does reach the speech, but any change also makes v1's voice wander in slope and curvature (moving
+whole syllables by 0.16 st changes the measured slopes by 1.5 st). The height part of the correction points the right way
+only weakly in the speech, because v1's voice already places syllable heights well; the best size for it is about 0.37 of
+what the network says, while slope and curvature should stay about as they are. `MelodyCorrector(height=...)` and
+`v1_onnx --melody_height` scale the height part on its own. Being tested.
