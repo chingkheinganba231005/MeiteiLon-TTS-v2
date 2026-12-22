@@ -75,18 +75,19 @@ So there are about 72 clean hours from 4 voices. The IndicVoices sets have the m
 
 - **v1's melody with OmniVoice's sound.** The best voice so far, and it needed no new training. OmniVoice writes speech in 8 layers of codes, and the first layer holds most of the melody. v1 speaks the sentence, its first layer is kept, and OmniVoice fills in the other seven in the real speaker's voice. On 40 test sentences:
 
-  | | v1 | OmniVoice | combined | combined, melody corrected |
+  | | v1 | OmniVoice | combined | combined, newest |
   |---|---|---|---|---|
-  | naturalness (UTMOS) | 3.41 | 3.91 | 3.92 | 3.89 |
-  | melody match with the recording | 0.69 | 0.45 | 0.67 | 0.71 |
+  | naturalness (UTMOS) | 3.41 | 3.91 | 3.92 | 3.87 |
+  | melody match with the recording | 0.69 | 0.45 | 0.67 | 0.69 |
   | pitch movement, semitones (closest to 3.58) | 2.97 | 3.43 | 2.99 | 3.42 |
-  | character errors | 4.9 % | 3.9 % | 3.4 % | 3.4 % |
-  | bad clips | 17 % | 0 % | 0 % | 0 % |
-  | clarity (DNSMOS) | 3.26 | 3.41 | 3.24 | 3.27 |
+  | character errors | 4.9 % | 3.9 % | 3.4 % | 3.6 % |
+  | bad clips | 17 % | 0 % | 0 % | 3 % |
+  | clarity (DNSMOS) | 3.26 | 3.41 | 3.24 | 3.25 |
+  | likeness to the real speaker's voice | 0.83 | 0.72 | 0.70 | 0.78 |
 
-  With the corrected melody it is surely better than v1 on 7 of the 17 lines and surely worse on none. Against OmniVoice it is better on 5 and worse on 1 (clarity). The other lines are too close to call on 40 sentences, so the goal is not reached yet.
+  The newest version has a corrected melody and a more typical voice prompt. It is surely better than v1 on 7 of the 17 lines and surely worse on none. Against OmniVoice it is better on 5 and worse on 1 (clarity). The other lines are too close to call on 40 sentences, so the goal is not reached yet.
 - **A corrected melody plan.** A small network learned from 2,147 recordings v1 never trained on how v1's planned pitch differs from a real speaker's. The plan gets better for both voices on all test sets, and the speech is no longer flat. Only part of the gain in the plan reaches the speech so far, and in the female voice the syllable melody is not better yet.
-- **A fault only a listener noticed.** A native speaker heard the new voice change into another voice inside one clip. A new check that recognizes speakers confirms it, and shows the new voice is less like the real speaker (0.69) than v1 is (0.83). Part of this comes from OmniVoice's audio codec, and part from a voice prompt that was not typical of the male speaker. A more typical prompt brings it from 0.67 back to 0.77 on 12 sentences (v1: 0.83); the full test is running.
+- **A fault only a listener noticed.** A native speaker heard the new voice change into another voice inside one clip. A new check that recognizes speakers confirms it, and shows the new voice is less like the real speaker (0.69) than v1 is (0.83). Part of this comes from OmniVoice's audio codec, and part from a voice prompt that was not typical of the male speaker. A more typical prompt brings it back to 0.78, and that clip no longer changes voice at the start. It is still behind v1.
 - **Sentence length.** OmniVoice decides how long a sentence lasts with a fixed rule, and it is usually too short. A small model built on the Manipuri syllable parser and fitted on 23,401 real clips is closer. Average error on 300 held-out sentences: **8.2 %**, against 9.4 % for v1 and 11.8 % for OmniVoice's rule. It has to know the speaking style; without it the error is 10.5 %.
 - **Training trials of OmniVoice on a CPU.** Trial 1 (34 minutes of speech) lowered the loss on unheard clips from 4.16 to 4.01 but made the melody flatter. Trial 2 (4 hours, all emotions) reached 3.99 and brought most of the pitch movement back. It is clearer and more natural than v1, and it learned which way Manipuri pitch moves inside a word, which the original model gets wrong. On the four lines that compare melody with the recording it is still surely behind v1, so there is no GPU run yet. Trial 3 learned five times faster and got worse on both the loss and the speech, but moved the melody inside words the right way again.
 - **What a real person scores on melody.** For 46 test sentences a second person's recording was put in the place of a system. It matches the first recording less closely than v1 does (pitch correlation 0.51 against 0.70). The same person reading a sentence twice (23 sentences) matches at 0.74. So v1 is already close to how a speaker repeats their own melody, and OmniVoice (0.38 to 0.45) still has a long way to go.

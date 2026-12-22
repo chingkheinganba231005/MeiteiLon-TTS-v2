@@ -588,11 +588,29 @@ So the voice of v1 is lost in part, and this is a line where the new voice is cl
   +0.08 (+0.05 to +0.12). Two clips are no better and a third slower. The other scorecard lines show no clear change on 12
   sentences. The new prompts are in `benchmark/omnivoice_refs_typical.json`.
 
+* **All 40 sentences** with the typical prompt and the corrected melody:
+
+  | | whole clip | female | male | worst 1.2 s |
+  |---|---|---|---|---|
+  | v1 | 0.83 | 0.84 | 0.82 | 0.57 |
+  | OmniVoice (old prompt) | 0.72 | 0.77 | 0.66 | 0.47 |
+  | new voice, old prompt | 0.69 | 0.75 | 0.64 | 0.41 |
+  | new voice, typical prompt | 0.78 | 0.80 | 0.76 | 0.49 |
+
+  The clip the listener noticed now scores 0.63 to 0.69 over its first 1.6 s (0.42 to 0.45 before) and 0.57 to 0.71 after.
+  Clips that start at least 0.15 below the rest of the clip: 1 of 40 (3 before; v1 1). It is still behind v1, and OmniVoice
+  has not yet been scored with the new prompt.
+* No scorecard line changes surely against the old prompt. Against v1 it is surely better on 7 of 17 and surely worse on
+  none; against OmniVoice surely better on 5 and worse on 1 (DNSMOS). One clip is below 3.0 on UTMOS: a surprised sentence
+  whose own recording scores 2.83.
+
 **2. A swallowed vowel** (ꯍꯟꯊꯔꯛꯄ said as "hantharkpa"). The text is split correctly. v1 makes ꯊ 0.25 s long (0.12 s in the
-recording) and hurries ꯔꯛ, and the new voice takes over v1's timing. It is a single slip and not a habit: over 1,150 syllables
+recording) and hurries ꯔꯛ, and the new voice takes over v1's timing. One of the two recognizers still
+mishears the word in the newest version. It is a single slip and not a habit: over 1,150 syllables
 v1's lengths are right on average for open and closed syllables in every position, and 3 % are more than 1.7 times too long.
 
 **3. ꯄꯤꯖꯖꯥ (pizza) is read as written**, "pijaja"; the real speaker says ꯄꯤꯖꯥ. The spelling is common (11 training clips). A rule
 for doubled letters would break words that do have both syllables, such as ꯊꯥꯖꯖꯕ or ꯂꯩꯅꯅ, so there is a list of exceptions,
-`assets/spoken_as.json`. Scoring uses the same list, so either spelling counts as right for every system.
+`assets/spoken_as.json`. Scoring uses the same list, so either spelling counts as right for every system. Both
+recognizers now hear ꯄꯤꯖꯥ in the new voice.
 
