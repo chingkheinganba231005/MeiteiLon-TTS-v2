@@ -171,7 +171,7 @@ class MelodyCorrector:
 
     def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0):
         """tone_shift 1 takes out the network's average push per tone class (v1's voice already makes that
-        contrast, so adding it again overdoes the tones); 0 keeps it."""
+        contrast, so adding it again overdoes the tones); 0 keeps it. strength scales the rest of the change."""
         import torch
 
         from ..eval.tone import LEXICON
@@ -197,9 +197,9 @@ class MelodyCorrector:
         x["plan"] = x["plan"] - x["plan"].mean()
         x["mean_plan"] = x["mean_plan"] - x["mean_plan"].mean()
         d = move(self.nets, self.prep, [x])[0]
-        if self.tone_shift:
-            d = d - self.tone_shift * np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None]
-        return self.strength * (d - d.mean()) / ST_PER_UNIT
+        push = np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None]
+        d = self.strength * (d - push) + (1 - self.tone_shift) * push
+        return (d - d.mean()) / ST_PER_UNIT
 
 
 # ---- data --------------------------------------------------------------------------------------------

@@ -680,3 +680,36 @@ less movement.
 
 **Likeness.** On 300 sentences the new voice is at 0.81 against 0.84 for v1 and for the recordings, and its worst moments are
 lower (0.49 against 0.58).
+
+## 17. The tone fix in the new voice, and what does not lift clarity
+
+All on the 40 sentences (not the 300), the whole chain: v1 with the corrected melody speaks, OmniVoice rebuilds it with the
+typical prompt. "Fixed" takes out 0.65 of the tone push (section 16).
+
+| | recordings | v1 | OmniVoice | before the fix | fixed | fixed, 32 steps | fixed, cleaner prompts |
+|---|---|---|---|---|---|---|---|
+| character errors / (STT) | 4.6 / 4.4 % | 4.9 / 4.9 % | 3.9 / 3.0 % | 3.6 / 3.4 % | 3.7 / 4.1 % | 3.5 / 3.5 % | 3.9 / 3.7 % |
+| naturalness (UTMOS) | 3.79 | 3.41 | 3.91 | 3.87 | 3.95 | 3.94 | 3.96 |
+| clarity (DNSMOS) | 3.24 | 3.26 | 3.41 | 3.25 | 3.24 | 3.23 | 3.22 |
+| melody match | | 0.685 | 0.448 | 0.689 | 0.690 | 0.694 | 0.695 |
+| pitch error, cents | | 245 | 335 | 259 | 254 | 249 | 251 |
+| tone separation (AUC) | 0.700 | 0.747 | 0.669 | 0.756 | 0.720 | 0.710 | 0.716 |
+| tone gap, semitones | 2.02 | 2.04 | 1.57 | 2.49 | 2.16 | 2.02 | 2.05 |
+| syllable height match | | 0.555 | 0.347 | 0.596 | 0.578 | 0.571 | 0.576 |
+| syllable shape error | | 3.00 | 3.76 | 2.98 | 3.05 | 3.03 | 3.07 |
+| pitch movement | 3.58 | 2.97 | 3.43 | 3.42 | 3.33 | 3.28 | 3.30 |
+| likeness to the speaker | | | | 0.78 | 0.78 | 0.78 | 0.76 |
+
+* **The fix works in the new voice.** The tone gap goes from 2.49 to 2.02-2.16 (recordings 2.02) and tone separation
+  from 0.756 to 0.710-0.720. Against v1 no line is surely worse any more; 8 are surely better. Pitch error, syllable shape
+  and clarity are still a little behind (not sure on 40 sentences).
+* **32 steps instead of 16** (OmniVoice's own setting) brings MeiteiLon STT's errors back (3.5 % instead of 4.1 %) and
+  lowers the pitch error a little. It takes twice as long.
+* **Clarity does not follow the prompt.** The clearest prompt clips that are as typical of each speaker (DNSMOS 3.54 and
+  3.52 against 3.33 and 3.42) give the same clarity (3.22) and less likeness, so the typical prompts stay. The male voice
+  is the lower one (3.16 against 3.30 for the female voice), and it follows v1's own male voice (3.21), not its prompt
+  (3.42). OmniVoice on its own scores 3.37-3.41 with the same kind of prompts (section 13), so keeping v1's first layer
+  costs about 0.15 of clarity; keeping it only at every 2nd or 3rd frame did not bring it back (section 13). Within each
+  voice, clarity does not rise with a faster speaking rate.
+* `MelodyCorrector(strength=...)` now scales the melody change apart from the tone push, and `v1_onnx --melody_strength`
+  sets it.
