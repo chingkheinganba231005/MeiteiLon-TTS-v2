@@ -62,8 +62,11 @@ def split_sentences(norm: NormalizedText, max_words: int = MAX_WORDS) -> list[tu
 
 class V1TTS:
     # Optional: TokenSequence -> per-syllable tone classes (-1 = the model's own choice). Used only with a
-    # prosody graph that has a `tones_in` input (scripts/v1_forced_tones.py makes one).
+    # prosody graph that has a `tones_in` input.
     tone_source = None
+    # Optional: (TokenSequence, v1's text output, planned contours [S, P], speaker, style) -> what to add to the
+    # plan [S, P]. Used only with a prosody graph that has a `contours_add` input (baselines/v1_graph.py).
+    melody_source = None
 
     def __init__(self, source: str = REPO, threads: int = 4):
         import onnxruntime as ort
@@ -116,6 +119,12 @@ class V1TTS:
             if self.tone_source is not None and ts.n_syllables:
                 forced[:ts.n_syllables] = self.tone_source(ts)
             pfeeds["tones_in"] = forced[None]
+        if any(i.name == "contours_add" for i in self.sess["prosody"].get_inputs()):
+            pfeeds["contours_add"] = np.zeros((1, S, P), np.float32)
+            if self.melody_source is not None and ts.n_syllables:
+                plan = self._run("prosody", pfeeds)["contours"].reshape(S, P)
+                add = self.melody_source(ts, text, plan, spk, sty)
+                pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
         pros = self._run("prosody", pfeeds)
         M = self.meta["n_mels"]
         x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)

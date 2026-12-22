@@ -197,6 +197,7 @@ class ToneMeter:
             "valid": valid.astype(int).tolist(),
             "feat": np.round(feats, 3).tolist(),
             "resid": np.round(resid, 3).tolist(),
+            "contour": np.round(contour, 3).tolist(),
             "span": np.round(np.stack([starts, ends], 1) * STT_FRAME, 2).tolist(),
             "rhyme": np.round(np.stack([t[np.minimum(r_start.astype(int), len(t) - 1)],
                                         t[np.maximum(r_end.astype(int) - 1, 0)]], 1), 3).tolist(),

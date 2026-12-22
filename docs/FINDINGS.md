@@ -465,3 +465,29 @@ and 0.038), so those 12 are not independent of that choice.
 * It inherits v1's melody with its faults: the last syllable of a word is too flat, and the lift before a comma is
   missing.
 
+**Less of v1, more of OmniVoice?** On 12 of the sentences v1's first layer was kept only at every second or third frame:
+
+| 12 sentences | pitch correlation | UTMOS | DNSMOS |
+|---|---|---|---|
+| v1 | 0.622 | 3.43 | 3.25 |
+| trial 2 | 0.391 | 3.96 | 3.37 |
+| first layer at every frame | 0.610 | 3.99 | 3.19 |
+| at every 2nd frame | 0.564 | 3.93 | 3.20 |
+| at every 3rd frame | 0.573 | 3.89 | 3.18 |
+
+It costs melody and brings no clarity back, so every frame is kept.
+
+**DNSMOS** is not about loudness or silence (setting both equal changes nothing). Real studio recordings score 3.22, v1
+rebuilt 3.23, v1 3.26 and OmniVoice 3.40 (20 of the sentences). v1 rebuilt is as clear as the real recordings, and
+OmniVoice scores above them.
+
+**Room for a better melody.** How closely a syllable's height follows the recording:
+
+| | female | male |
+|---|---|---|
+| the same speaker, second reading (14 and 9 sentences) | 0.84 | 0.41 |
+| v1 | 0.61 | 0.52 |
+| v1 rebuilt | 0.61 | 0.47 |
+
+The female speaker repeats herself far more closely than v1 follows her, so v1's pitch plan can still improve there.
+
