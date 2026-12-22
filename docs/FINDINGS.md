@@ -754,4 +754,35 @@ Most of a planned change does reach the speech, but any change also makes v1's v
 whole syllables by 0.16 st changes the measured slopes by 1.5 st). The height part of the correction points the right way
 only weakly in the speech, because v1's voice already places syllable heights well; the best size for it is about 0.37 of
 what the network says, while slope and curvature should stay about as they are. `MelodyCorrector(height=...)` and
-`v1_onnx --melody_height` scale the height part on its own. Being tested.
+`v1_onnx --melody_height` scale the height part on its own (section 19).
+
+## 19. Melody settings in v1's own sound, and how noisy the pitch lines are
+
+**The pitch error moves a lot from one random draw to the next.** Two draws of v1 for the same sentences (the benchmark's
+v1 clips and our own run of the same model) differ by 47 cents per sentence (standard deviation). A 40-sentence mean
+therefore moves by about ±7 cents, and a 300-sentence mean by about ±3. On the 40 sentences, pitch-error differences
+under about 10 cents mean nothing. The worst sentences change most: one sentence goes from 163 to 353 cents between two
+draws of v1.
+
+All rows below are v1 with the correction (tone push 0.65 taken out unless stated), 40 sentences, scored in v1's own sound:
+
+| setting | pitch corr | pitch error | tone AUC | tone gap | height r | contour | pitch movement |
+|---|---|---|---|---|---|---|---|
+| recordings | | | 0.700 | 2.01 | | | 3.58 |
+| v1, benchmark clips | 0.685 | 245 | 0.746 | 2.03 | 0.555 | 3.00 | 2.97 |
+| v1, our draw, no correction | 0.689 | 248 | 0.739 | 2.06 | 0.562 | 3.00 | 3.00 |
+| correction | 0.703 | 254 | 0.709 | 2.05 | 0.578 | 3.00 | 3.43 |
+| whole-syllable moves × 0.4 | 0.688 | 253 | 0.732 | 2.19 | 0.572 | 3.00 | 3.22 |
+| whole-syllable moves × 0.15 | 0.686 | 250 | 0.748 | 2.20 | **0.598** | **2.93** | 3.10 |
+| tone push all out, moves against the phrase line × 0.15 | 0.689 | 254 | 0.718 | 1.96 | 0.568 | 3.00 | 3.33 |
+| the same, × 0.35 | 0.694 | 254 | 0.719 | 2.07 | 0.581 | 2.96 | 3.31 |
+| correction, calmer pitch draws (0.4 instead of 0.8) | **0.708** | 250 | 0.710 | 2.13 | 0.593 | 2.95 | 3.37 |
+| correction, no randomness in the pitch draws | 0.699 | 254 | 0.707 | 2.10 | 0.589 | 2.96 | 3.35 |
+
+* Moving whole syllables less (× 0.15) gives the best syllable heights and contours, as section 18 predicted, but the tone
+  gap overshoots and the speech gets flatter.
+* Keeping the phrase's rise and fall and shrinking only each syllable's step away from it loses that gain, so the phrase
+  line the network adds is not what helps. The height setting scales whole-syllable moves.
+* Calmer pitch draws are a little better on four lines; no randomness at all is not better than 0.4. Most of the remaining
+  pitch error is not the draw but the model.
+* Every pitch-error difference in this table is inside the noise above.
