@@ -269,7 +269,11 @@ POSITION_NAMES = {"major": "before full stop", "minor": "before comma", "questio
 def syllable_positions(text: str, tok=None) -> list[str]:
     """Each syllable's place: before a punctuation break, or word-initial / medial / final."""
     from ..frontend.tokenizer import Tokenizer
-    ts = (tok or Tokenizer())(text)
+    return positions((tok or Tokenizer())(text))
+
+
+def positions(ts) -> list[str]:
+    """`syllable_positions` for a text that is already tokenized."""
     S = len(ts.syllables)
     kind: list[str | None] = [None] * S
     si, wi = 0, -1

@@ -174,6 +174,7 @@ These sentences are kept out of v2's training data.
 |---|---|
 | `meiteilon2/frontend/` | Meitei Mayek text: normalizer, number reading, syllable parser, tokens |
 | `meiteilon2/tone/`, `assets/tone_lexicon.json` | the tone lexicon discovered in v1: 4,900 words, level or falling |
+| `meiteilon2/tone/melody.py`, `assets/melody.pt` | the melody correction for v1's pitch plan |
 | `meiteilon2/eval/` | the scorecard, the tone score and the release check |
 | `meiteilon2/data/`, `benchmark/survey/` | the data survey and its result for every clip |
 | `meiteilon2/omni/`, `configs/omni/` | OmniVoice: data preparation, training, speaking, sentence lengths, rebuilding v1's speech |

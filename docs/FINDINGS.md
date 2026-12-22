@@ -491,3 +491,29 @@ OmniVoice scores above them.
 
 The female speaker repeats herself far more closely than v1 follows her, so v1's pitch plan can still improve there.
 
+## 14. A better pitch plan for v1
+
+v1 plans four pitch points per syllable before it speaks, and the plan is too flat (section 4). A small network
+(`meiteilon2/tone/melody.py`, 5 copies of a two-layer GRU, 2 MB in `assets/melody.pt`) corrects the plan. It sees the plan, v1's own
+reading of the text, the tone word list, and each syllable's place, length, speaker and style.
+
+It learns from recordings **v1 was not trained on**: Rasa's test split without the 340 benchmark clips and without any
+clip that says a benchmark text. 2,147 clips, 60,017 measured syllables. On v1's own training clips the plan would look
+better than it is.
+
+Planned against real pitch (clip r: pitch correlation within a clip; height r and slope r: over syllables):
+
+| | plan | error (st) | clip r | height r | slope r |
+|---|---|---|---|---|---|
+| 5-fold, unseen clips | v1 | 2.95 | 0.611 | 0.637 | 0.297 |
+| | corrected | 2.80 | 0.662 | 0.688 | 0.380 |
+| rasa300 | v1 | 2.78 | 0.624 | 0.661 | 0.276 |
+| | corrected | 2.65 | 0.672 | 0.707 | 0.352 |
+| rasa40 | v1 | 3.07 | 0.591 | 0.602 | 0.290 |
+| | corrected | 2.91 | 0.644 | 0.659 | 0.370 |
+
+* **Better on every line, for both voices, on all three sets.** The settings were chosen by the 5-fold check, before the
+  two test sets were looked at.
+* Without v1's reading of the text the gain is smaller (error 2.86 instead of 2.82 in the same check).
+* This is the plan only. Whether the speech follows is measured next.
+

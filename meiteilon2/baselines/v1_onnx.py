@@ -64,8 +64,9 @@ class V1TTS:
     # Optional: TokenSequence -> per-syllable tone classes (-1 = the model's own choice). Used only with a
     # prosody graph that has a `tones_in` input.
     tone_source = None
-    # Optional: (TokenSequence, v1's text output, planned contours [S, P], speaker, style) -> what to add to the
-    # plan [S, P]. Used only with a prosody graph that has a `contours_add` input (baselines/v1_graph.py).
+    # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> what to
+    # add to the pitch plan [S, P]. Used only with a prosody graph that has a `contours_add` input
+    # (baselines/v1_graph.py); tone/melody.py's MelodyCorrector is one.
     melody_source = None
 
     def __init__(self, source: str = REPO, threads: int = 4):
@@ -98,9 +99,8 @@ class V1TTS:
             raise ValueError(f"unknown choice {name}; choose from {options}")
         return up.index(name.upper())
 
-    def sentence(self, norm: NormalizedText, spk: int, sty: int, rng: np.random.Generator, n_steps: int) -> np.ndarray:
-        s = self.meta["sampling"]
-        ts = self.tok(norm)
+    def read(self, ts, spk: int, sty: int) -> tuple[dict, dict]:
+        """v1's text output for one sentence, and the inputs of its prosody graph except the noise."""
         N = len(ts)
         feeds = {k: getattr(ts, k)[None].astype(np.int64) for k in TOKEN_KEYS}
         feeds.update(speaker=np.array([spk], np.int64), style=np.array([sty], np.int64),
@@ -108,12 +108,18 @@ class V1TTS:
         text = self._run("text", feeds)
         dur = np.rint(text["durations"].reshape(-1)[:N]).astype(np.int64)
         idx = np.repeat(np.arange(N), dur)
-        T = len(idx)
+        return text, {"hp": text["hp"], "mu_x": text["mu_x"], "g": text["g"], "role": feeds["role"],
+                      "syl_idx": feeds["syl_idx"], "durations": text["durations"],
+                      "frame_token": idx.astype(np.int64), "frames": np.arange(len(idx), dtype=np.float32)}
+
+    def sentence(self, norm: NormalizedText, spk: int, sty: int, rng: np.random.Generator, n_steps: int) -> np.ndarray:
+        s = self.meta["sampling"]
+        ts = self.tok(norm)
+        text, pfeeds = self.read(ts, spk, sty)
+        dur = np.bincount(pfeeds["frame_token"], minlength=len(ts))
+        T = len(pfeeds["frames"])
         S, P = max(ts.n_syllables, 1), self.meta["n_points"]
-        pnoise = (rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32)
-        pfeeds = {"hp": text["hp"], "mu_x": text["mu_x"], "g": text["g"], "role": feeds["role"],
-                  "syl_idx": feeds["syl_idx"], "durations": text["durations"],
-                  "frame_token": idx.astype(np.int64), "frames": np.arange(T, dtype=np.float32), "noise": pnoise}
+        pfeeds["noise"] = (rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32)
         if any(i.name == "tones_in" for i in self.sess["prosody"].get_inputs()):
             forced = np.full(S, -1, np.int64)
             if self.tone_source is not None and ts.n_syllables:
@@ -122,8 +128,7 @@ class V1TTS:
         if any(i.name == "contours_add" for i in self.sess["prosody"].get_inputs()):
             pfeeds["contours_add"] = np.zeros((1, S, P), np.float32)
             if self.melody_source is not None and ts.n_syllables:
-                plan = self._run("prosody", pfeeds)["contours"].reshape(S, P)
-                add = self.melody_source(ts, text, plan, spk, sty)
+                add = self.melody_source(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty])
                 pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
         pros = self._run("prosody", pfeeds)
         M = self.meta["n_mels"]
@@ -172,12 +177,19 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=None, help="decoder steps (default: the tuned 32)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--max", type=int, default=0)
+    ap.add_argument("--source", default=REPO, help="model folder, e.g. one made by baselines/v1_graph.py")
+    ap.add_argument("--melody", help="assets/melody.pt: correct the pitch plan (needs a --source from v1_graph)")
     a = ap.parse_args()
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = items[: a.max] if a.max else items
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    tts = V1TTS(threads=a.threads)
+    tts = V1TTS(a.source, threads=a.threads)
+    if a.melody:
+        from ..tone.melody import MelodyCorrector
+        if not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
+            ap.error("--melody needs a --source made by meiteilon2.baselines.v1_graph")
+        tts.melody_source = MelodyCorrector(a.melody)
     styles = {s.upper() for s in tts.meta["styles"]}
     for k, it in enumerate(items):
         path = out / f"{it['id']}.wav"
