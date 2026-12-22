@@ -179,6 +179,7 @@ def main() -> None:
     ap.add_argument("--max", type=int, default=0)
     ap.add_argument("--source", default=REPO, help="model folder, e.g. one made by baselines/v1_graph.py")
     ap.add_argument("--melody", help="assets/melody.pt: correct the pitch plan (needs a --source from v1_graph)")
+    ap.add_argument("--tone_shift", type=float, default=0.0, help="with --melody: 1 takes out its average push per tone class")
     a = ap.parse_args()
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = items[: a.max] if a.max else items
@@ -189,7 +190,7 @@ def main() -> None:
         from ..tone.melody import MelodyCorrector
         if not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
             ap.error("--melody needs a --source made by meiteilon2.baselines.v1_graph")
-        tts.melody_source = MelodyCorrector(a.melody)
+        tts.melody_source = MelodyCorrector(a.melody, tone_shift=a.tone_shift)
     styles = {s.upper() for s in tts.meta["styles"]}
     for k, it in enumerate(items):
         path = out / f"{it['id']}.wav"

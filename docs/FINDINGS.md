@@ -617,3 +617,44 @@ recognizers now hear ꯄꯤꯖꯥ in the new voice.
 **Second listening.** The same listener heard the version with the typical prompt and the pizza fix on the same 8 sentences:
 the voice change in that clip is gone, and the other new clips sound good. This is one listener who knew which clip was
 which, so it does not replace the blind test.
+
+## 16. The newest voice on 300 sentences
+
+The combined voice with the corrected melody and the typical prompt (section 15), on the 300 Rasa test sentences, against v1
+and the real recordings. All three were scored the same way (`bench/` files r300_*.json, merged).
+
+| | recordings | v1 | new voice |
+|---|---|---|---|
+| character errors (IndicConformer) | 3.3 % | 3.8 % | **3.0 %** |
+| word errors (IndicConformer) | 17.6 % | 18.3 % | **15.8 %** |
+| character errors (MeiteiLon STT) | 3.5 % | 3.9 % | **3.1 %** |
+| word errors (MeiteiLon STT) | 18.1 % | 18.8 % | **16.9 %** |
+| naturalness (UTMOS) | 3.96 | 3.45 | **3.97** |
+| worst tenth (UTMOS) | 3.62 | 3.05 | **3.65** |
+| clips below 3.0 | 0 % | 7 % | **0 %** |
+| clarity (DNSMOS) | 3.35 | 3.30 | 3.31 |
+| melody match with the recording | | 0.694 | 0.699 |
+| pitch error, cents | | **237** | 256 |
+| tone separation (AUC, closest to 0.725) | 0.725 | **0.743** | 0.769 |
+| tone gap, semitones (closest to 2.04) | 2.04 | **2.00** | 2.58 |
+| syllable height match | | 0.587 | 0.591 |
+| syllable shape error, semitones | | **2.83** | 2.95 |
+| pitch movement, semitones (closest to 3.41) | 3.41 | 2.97 | **3.51** |
+| speaking time against the recording | 1.00 | 0.98 | 1.01 |
+| likeness to the real speaker | 0.844 | **0.843** | 0.810 |
+| likeness, worst 1.2 s | 0.569 | **0.580** | 0.494 |
+
+The check against v1 (paired, 95 %): surely better on 7 lines (naturalness, worst tenth, all four error lines, bad clips) and
+on pitch movement; level on 5; **surely worse on 4**: pitch error, syllable shape error, tone separation and tone gap. So
+the goal is not reached.
+
+**Why the tone lines got worse.** The new voice makes falling and level syllables more different than a real speaker does:
+2.58 semitones against 2.04. On the 40 sentences the step without the corrected melody keeps v1's gap (1.97), and the
+step with it does not (2.51), so the correction causes it, not OmniVoice. Over 2,285 training sentences the correction moves
+the tone classes by -0.09 (unknown), -0.15 (level) and +0.44 semitones (falling) on average. v1's voice already makes the
+contrast between them (its gap is right), so this push comes on top of it. `MelodyCorrector(..., tone_shift=1)` and
+`v1_onnx --tone_shift 1` take the average push per class out and keep the rest; `python -m meiteilon2.tone.melody classes`
+stores the class averages in the model file (the networks stay the same). Being tested on the 40 sentences.
+
+**Likeness.** On 300 sentences the new voice is at 0.81 against 0.84 for v1 and for the recordings, and its worst moments are
+lower (0.49 against 0.58).

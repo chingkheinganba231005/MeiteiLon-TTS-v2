@@ -169,7 +169,9 @@ def move(nets: list, prep: dict, data: list[dict]) -> list[np.ndarray]:
 class MelodyCorrector:
     """`V1TTS.melody_source`: what to add to v1's plan, in the plan's units."""
 
-    def __init__(self, path: str | Path, strength: float = 1.0):
+    def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0):
+        """tone_shift 1 takes out the network's average push per tone class (v1's voice already makes that
+        contrast, so adding it again overdoes the tones); 0 keeps it."""
         import torch
 
         from ..eval.tone import LEXICON
@@ -183,6 +185,10 @@ class MelodyCorrector:
             self.nets.append(net.eval())
         self.lexicon = ToneLexicon.load(LEXICON)
         self.strength = strength
+        self.tone_shift = tone_shift
+        self.class_mean = {int(k): float(v) for k, v in zip(d.get("class_ids", []), d.get("class_mean", []))}
+        if tone_shift and not self.class_mean:
+            raise ValueError(f"{path} has no class means: run `python -m meiteilon2.tone.melody classes`")
 
     def __call__(self, tts, ts, text: dict, feeds: dict, speaker: str, style: str) -> np.ndarray:
         from ..eval.tone import positions
@@ -191,6 +197,8 @@ class MelodyCorrector:
         x["plan"] = x["plan"] - x["plan"].mean()
         x["mean_plan"] = x["mean_plan"] - x["mean_plan"].mean()
         d = move(self.nets, self.prep, [x])[0]
+        if self.tone_shift:
+            d = d - self.tone_shift * np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None]
         return self.strength * (d - d.mean()) / ST_PER_UNIT
 
 
@@ -287,6 +295,15 @@ def score(data: list[dict], pitch: list[np.ndarray]) -> dict:
             "clip r": float(np.nanmean([r(a.ravel(), b.ravel()) for a, b in zip(y, p) if len(a) > 3]))}
 
 
+def class_means(nets: list, prep: dict, data: list[dict]) -> dict:
+    """The network's average change per tone class (syllable mean of the 4 points, sentence-centred)."""
+    ch = move(nets, prep, data)
+    lab = np.concatenate([x["lab"][x["valid"]] for x in data])
+    c = np.concatenate([(q - q.mean())[x["valid"]].mean(1) for x, q in zip(data, ch)])
+    ids = [int(k) for k in np.unique(lab)]
+    return {"class_ids": ids, "class_mean": [float(c[lab == k].mean()) for k in ids]}
+
+
 def report(name: str, data: list[dict], change: list[np.ndarray]) -> None:
     """The plan v1 speaks from (with its noise, in the semitones its voice makes of it), without and with the change."""
     print(f"\n{name}\n| voice | plan | " + " | ".join(score(data[:9], [d['plan'] for d in data[:9]])) + " |\n|---|---|" + "---|" * 5)
@@ -307,6 +324,11 @@ def main() -> None:
     m.add_argument("audio")
     m.add_argument("feat", type=Path)
     m.add_argument("--jobs", type=int, default=4)
+    c = sub.add_parser("classes", help="store the network's average change per tone class in the model file")
+    c.add_argument("items", type=Path)
+    c.add_argument("feat", type=Path)
+    c.add_argument("model", type=Path)
+    c.add_argument("--threads", type=int, default=4)
     for name in ("cv", "train"):
         p = sub.add_parser(name)
         p.add_argument("items", type=Path)
@@ -334,6 +356,18 @@ def main() -> None:
     torch.set_num_threads(a.threads)
     data = load(items, a.feat)
     print(f"{len(data)} sentences, {sum(int(d['valid'].sum()) for d in data)} measured syllables", flush=True)
+    if a.cmd == "classes":
+        d = torch.load(a.model, map_location="cpu", weights_only=True)
+        prep = {k: v.numpy() if hasattr(v, "numpy") else v for k, v in d["prep"].items()}
+        nets = []
+        for s in d["nets"]:
+            net = make_net(d["n_in"])
+            net.load_state_dict(s)
+            nets.append(net.eval())
+        d.update(class_means(nets, prep, data))
+        torch.save(d, a.model)
+        print(dict(zip(d["class_ids"], [round(v, 3) for v in d["class_mean"]])))
+        return
     if a.cmd == "cv":
         ids = sorted({d["id"] for d in data})
         fold = dict(zip(ids, np.random.default_rng(0).permutation(len(ids)) % 5))
@@ -350,7 +384,8 @@ def main() -> None:
     nets = [fit(data, prep, a.epochs, s) for s in range(a.nets)]
     a.out.parent.mkdir(parents=True, exist_ok=True)
     keep = {k: torch.from_numpy(np.asarray(v, np.float32)) if isinstance(v, np.ndarray) else v for k, v in prep.items()}
-    torch.save({"prep": keep, "nets": [n.state_dict() for n in nets], "n_in": features(data[0], prep).shape[1]}, a.out)
+    torch.save({"prep": keep, "nets": [n.state_dict() for n in nets], "n_in": features(data[0], prep).shape[1],
+                **class_means(nets, prep, data)}, a.out)
     for t in a.test:
         name, ti, tf = t.split("=")
         d = load(json.loads(Path(ti).read_text(encoding="utf-8")), Path(tf))

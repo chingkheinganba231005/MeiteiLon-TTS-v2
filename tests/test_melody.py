@@ -37,3 +37,17 @@ def test_a_new_network_changes_nothing():
     prep = M.prepare(data, n_axes=4)
     net = M.make_net(M.features(data[0], prep).shape[1]).eval()
     assert all(np.abs(m).max() == 0 for m in M.move([net], prep, data))
+
+
+def test_class_means_find_a_push_on_one_tone_class():
+    """Real pitch is the plan plus 2 semitones on class-1 syllables: the network learns it and class_means reports it."""
+    data = sentences(300, seed=2)
+    rng = np.random.default_rng(3)
+    for d in data:
+        d["lab"] = rng.integers(0, 2, len(d["lab"]))
+        r = d["real"] + 2 * (d["lab"] == 1)[:, None]
+        d["real"] = (r - r.mean()).astype(np.float32)
+    prep = M.prepare(data, n_axes=4)
+    c = M.class_means([M.fit(data, prep, epochs=8)], prep, data)
+    assert c["class_ids"] == [0, 1]
+    assert c["class_mean"][1] - c["class_mean"][0] > 1.0

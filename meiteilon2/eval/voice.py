@@ -6,7 +6,7 @@ that says whose voice it is. Two numbers per clip:
   voice       how close the whole clip is to real clips of that speaker (cosine, 1 = same)
   voice_low   the same for the 1.2 s that fits worst: low when the voice changes part of the way
 
-  python -m meiteilon2.eval.voice --items benchmark/rasa40.json --real data/rasa300 NAME=DIR [NAME=DIR ...]
+  python -m meiteilon2.eval.voice --items benchmark/rasa40.json --real data/rasa300 -- NAME=DIR [NAME=DIR ...]
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("systems", nargs="+")
     ap.add_argument("--items", type=Path, required=True)
-    ap.add_argument("--real", type=Path, required=True, help="folder of real clips named *_F_* and *_M_*; test clips are left out")
+    ap.add_argument("--real", type=Path, nargs="+", required=True, help="folders of real clips named *_F_* and *_M_*; test clips are left out")
     ap.add_argument("--n_real", type=int, default=20)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--threads", type=int, default=1)
@@ -79,7 +79,9 @@ def main() -> None:
     test, vid, home = {i["id"] for i in items}, VoiceID(a.threads), {}
     load = lambda p: asr_input(read16(p))  # noqa: E731
     for g in "FM":
-        real = [p for p in sorted(a.real.iterdir()) if f"_{g}_" in p.name and p.stem not in test]
+        real = [p for d in a.real for p in sorted(d.iterdir()) if f"_{g}_" in p.name and p.stem not in test]
+        if not real:
+            ap.error(f"no real clips of speaker {g} outside the test set in --real")
         v = np.stack([vid.clip(load(p))[0] for p in real[:: max(1, len(real) // a.n_real)][: a.n_real]]).mean(0)
         home[g] = v / np.linalg.norm(v)
     res = {}
