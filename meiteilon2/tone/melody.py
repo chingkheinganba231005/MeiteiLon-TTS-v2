@@ -287,13 +287,14 @@ def score(data: list[dict], pitch: list[np.ndarray]) -> dict:
             "clip r": float(np.nanmean([r(a.ravel(), b.ravel()) for a, b in zip(y, p) if len(a) > 3]))}
 
 
-def report(name: str, data: list[dict], prep: dict, change: list[np.ndarray]) -> None:
+def report(name: str, data: list[dict], change: list[np.ndarray]) -> None:
+    """The plan v1 speaks from (with its noise, in the semitones its voice makes of it), without and with the change."""
     print(f"\n{name}\n| voice | plan | " + " | ".join(score(data[:9], [d['plan'] for d in data[:9]])) + " |\n|---|---|" + "---|" * 5)
     for label, spk in (("both", (0, 1)), ("F", (0,)), ("M", (1,))):
         ix = [i for i, d in enumerate(data) if d["spk"] in spk]
         d = [data[i] for i in ix]
-        unit = [prep["scale"][x["spk"]] for x in d]
-        for k, q in (("v1", [x["draw"] * u for x, u in zip(d, unit)]), ("corrected", [x["plan"] * u + change[i] for x, u, i in zip(d, unit, ix)])):
+        for k, q in (("v1", [x["draw"] * ST_PER_UNIT for x in d]),
+                     ("corrected", [x["draw"] * ST_PER_UNIT + change[i] for x, i in zip(d, ix)])):
             print(f"| {label} | {k} | " + " | ".join(f"{v:.3f}" for v in score(d, q).values()) + " |", flush=True)
 
 
@@ -343,7 +344,7 @@ def main() -> None:
             prep = prepare(train)
             for i, c in zip(ix, move([fit(train, prep, a.epochs, f)], prep, [data[i] for i in ix])):
                 change[i] = c
-        report("5-fold, on sentences the network did not see", data, prepare(data), change)
+        report("5-fold, on sentences the network did not see", data, change)
         return
     prep = prepare(data)
     nets = [fit(data, prep, a.epochs, s) for s in range(a.nets)]
@@ -353,7 +354,7 @@ def main() -> None:
     for t in a.test:
         name, ti, tf = t.split("=")
         d = load(json.loads(Path(ti).read_text(encoding="utf-8")), Path(tf))
-        report(f"{name}: {len(d)} sentences", d, prep, move(nets, prep, d))
+        report(f"{name}: {len(d)} sentences", d, move(nets, prep, d))
 
 
 if __name__ == "__main__":

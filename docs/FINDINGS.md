@@ -501,19 +501,50 @@ It learns from recordings **v1 was not trained on**: Rasa's test split without t
 clip that says a benchmark text. 2,147 clips, 60,017 measured syllables. On v1's own training clips the plan would look
 better than it is.
 
-Planned against real pitch (clip r: pitch correlation within a clip; height r and slope r: over syllables):
+Planned against real pitch, with the noise v1 speaks with (clip r: pitch correlation within a clip; height r and slope r:
+over syllables):
 
 | | plan | error (st) | clip r | height r | slope r |
 |---|---|---|---|---|---|
-| 5-fold, unseen clips | v1 | 2.95 | 0.611 | 0.637 | 0.297 |
-| | corrected | 2.80 | 0.662 | 0.688 | 0.380 |
-| rasa300 | v1 | 2.78 | 0.624 | 0.661 | 0.276 |
-| | corrected | 2.65 | 0.672 | 0.707 | 0.352 |
-| rasa40 | v1 | 3.07 | 0.591 | 0.602 | 0.290 |
-| | corrected | 2.91 | 0.644 | 0.659 | 0.370 |
+| 5-fold, unseen clips | v1 | 3.01 | 0.611 | 0.633 | 0.295 |
+| | corrected | 2.92 | 0.654 | 0.679 | 0.352 |
+| rasa300 | v1 | 2.83 | 0.624 | 0.658 | 0.273 |
+| | corrected | 2.76 | 0.665 | 0.699 | 0.330 |
+| rasa40 | v1 | 3.12 | 0.591 | 0.598 | 0.298 |
+| | corrected | 3.04 | 0.630 | 0.640 | 0.354 |
 
-* **Better on every line, for both voices, on all three sets.** The settings were chosen by the 5-fold check, before the
-  two test sets were looked at.
-* Without v1's reading of the text the gain is smaller (error 2.86 instead of 2.82 in the same check).
-* This is the plan only. Whether the speech follows is measured next.
+The **plan** is better on every line, for both voices, on all three sets. The settings were chosen by the 5-fold check,
+before the two test sets were looked at. (An earlier version of this table scored the network's own prediction instead of
+the mix v1 speaks with, and showed a slightly larger gain.)
 
+**Only part of it reaches the speech.** The same 38 one-sentence texts of rasa40 at each stage, without and with the
+correction, and the 95 % interval of the change:
+
+| | height r | change | error (st) | change |
+|---|---|---|---|---|
+| plan | 0.598 → 0.645 | +0.027 to +0.065 | 3.05 → 2.97 | −0.138 to −0.024 |
+| v1's speech | 0.645 → 0.659 | −0.010 to +0.035 | 3.01 → 3.13 | −0.022 to +0.231 |
+| rebuilt by OmniVoice | 0.626 → 0.651 | −0.019 to +0.073 | 3.03 → 3.10 | −0.132 to +0.299 |
+
+v1's speech already follows the recording better than its own plan does (0.645 against 0.598): the decoder repairs some
+of the plan's mistakes by itself, so part of the correction is spent twice. In the female voice the rebuilt speech has
+more error than before (+0.01 to +0.51 st); in the male voice it leans the right way, but 18 sentences cannot settle it.
+
+**On the scorecard** (rasa40, rebuilt with `--keep 1`):
+
+| | v1 | rebuilt | rebuilt, corrected | recordings |
+|---|---|---|---|---|
+| pitch correlation | 0.685 | 0.673 | 0.707 | |
+| pitch movement (st) | 2.97 | 2.99 | 3.42 | 3.58 |
+| syllable height r | 0.555 | 0.522 | 0.572 | |
+| tone gap (st) | 2.03 | 1.96 | 2.50 | 2.01 |
+| UTMOS | 3.41 | 3.92 | 3.89 | 3.79 |
+| DNSMOS | 3.26 | 3.24 | 3.27 | 3.24 |
+| CER | 0.049 | 0.034 | 0.034 | 0.047 |
+
+* Against the rebuilt voice without it: surely better on pitch correlation and pitch movement, surely worse on none.
+* Against v1: surely better on 7 of 17 lines, surely worse on none; 5 lean the wrong way.
+* Against OmniVoice: surely better on 5, surely worse on 1 (DNSMOS); before the correction it was worse on 4.
+* The flat melody is largely fixed. The tone gap now overshoots the recordings, though not surely.
+
+40 sentences are too few to settle the melody lines; rasa300 is being spoken.
