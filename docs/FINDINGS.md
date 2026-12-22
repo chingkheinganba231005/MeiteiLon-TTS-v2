@@ -654,7 +654,29 @@ step with it does not (2.51), so the correction causes it, not OmniVoice. Over 2
 the tone classes by -0.09 (unknown), -0.15 (level) and +0.44 semitones (falling) on average. v1's voice already makes the
 contrast between them (its gap is right), so this push comes on top of it. `MelodyCorrector(..., tone_shift=1)` and
 `v1_onnx --tone_shift 1` take the average push per class out and keep the rest; `python -m meiteilon2.tone.melody classes`
-stores the class averages in the model file (the networks stay the same). Being tested on the 40 sentences.
+stores the class averages in the model file (the networks stay the same).
+
+v1 speaking the 40 other test sentences (not the 300), before OmniVoice:
+
+| | recordings | v1 | corrected | push taken out | half taken out |
+|---|---|---|---|---|---|
+| tone gap, semitones | 2.01 | 2.03 | 2.59 | 1.90 | 2.18 |
+| tone separation (AUC) | 0.700 | 0.746 | 0.762 | 0.685 | 0.725 |
+| syllable height match | | 0.555 | 0.569 | **0.578** | 0.570 |
+| syllable shape error, semitones | | **3.00** | 3.09 | 3.01 | 3.04 |
+| pitch movement, semitones | 3.58 | 2.97 | 3.46 | 3.41 | 3.42 |
+| melody match | | 0.689 | 0.710 | 0.699 | 0.711 |
+| pitch error, cents | | **248** | 252 | 254 | 251 |
+
+Taking the push out brings the tones back to a real speaker's contrast and keeps the livelier melody (pitch movement 3.4).
+OmniVoice's rebuild lowers the gap by about 0.08 (1.96 against 2.03 for v1, 2.50 against 2.59 corrected), so 0.65 of the
+push is taken out for the rebuilt voice.
+
+**Pitch error and pitch movement pull against each other.** The pitch error is the distance between two contours with
+their means removed, so a flatter voice makes a smaller error unless its melody follows the recording more closely. With v1's
+pitch movement (2.97) and melody match (0.694), matching the recordings' movement (3.41) without a larger error needs a melody
+match of about 0.73. So the pitch error can only be beaten by a melody that is truly closer to the speaker's, not by more or
+less movement.
 
 **Likeness.** On 300 sentences the new voice is at 0.81 against 0.84 for v1 and for the recordings, and its worst moments are
 lower (0.49 against 0.58).
