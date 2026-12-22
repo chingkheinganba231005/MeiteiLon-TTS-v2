@@ -330,3 +330,28 @@ trial 1 ([configs/omni/train_cpu_trial2.json](../configs/omni/train_cpu_trial2.j
 * **Still no GPU run.** Longer training lowers the loss, but the speech has not yet followed it far enough. The weights moved
   by only 0.03 % in trial 2, so the next question is whether the melody follows when the model learns more. Trial 3 is trial 2
   with a learning rate of 1e-4 instead of 2e-5 and nothing else changed.
+
+## 10. What a real person scores on the melody lines
+
+Pitch correlation and pitch error compare a system with **one** recording of the sentence. People do not all read
+a sentence with the same melody, so what would a real person score? For 46 of the 300 test sentences the other
+Rasa speaker also recorded the text (`benchmark/human_pairs.json`). That recording takes the place of a system:
+
+| 46 sentences | pitch correlation | pitch error (cents) |
+|---|---|---|
+| a second real person | 0.51 | 344 |
+| v1 | 0.70 | 256 |
+
+v1 is surely closer to the recording than the second person is (+0.20, 95 % range +0.13 to +0.26; 88 cents, 55 to 123).
+The same holds for both voices, and for longer sentences.
+
+* **A high score here does not mean "more human".** A system that learned one speaker's usual melody comes closer to
+  that speaker's recording than another person does. v1 does this while its melody is too flat in other ways (section 4).
+* **OmniVoice's level (0.38 to 0.45 on the 40 sentences) is near a second person's, not far below people.** On the
+  sentences themselves this still has to be measured: only 7 of the 40 have a second reading.
+* What this does not show: the second person is of the other sex, and has another way of speaking. The same speaker
+  reading the sentence twice would come closer. Rasa has 84 texts read more than once by one voice, to be measured next.
+* The lines that compare whole groups of syllables with the recordings (tone gap, tone AUC, pitch movement, melody by
+  position) do not have this problem.
+
+`python -m meiteilon2.eval.human_level --recordings DIR --others DIR v1=DIR`

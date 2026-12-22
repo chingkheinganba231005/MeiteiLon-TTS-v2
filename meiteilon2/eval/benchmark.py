@@ -48,9 +48,11 @@ def _f0_track(wav16: np.ndarray, speaker: str | None) -> tuple[np.ndarray, np.nd
     return t, f0
 
 
-def pitch_match(wav16: np.ndarray, ref16: np.ndarray, speaker: str | None = None) -> dict:
+def pitch_match(wav16: np.ndarray, ref16: np.ndarray, speaker: str | None = None,
+                ref_speaker: str | None = None) -> dict:
     """How closely a rendering follows the recording's pitch: DTW on MFCCs (10 ms frames) aligns the two;
-    along the path, log-F0 (semitones, each contour's own mean removed) is compared where both are voiced."""
+    along the path, log-F0 (semitones, each contour's own mean removed) is compared where both are voiced.
+    `ref_speaker` is needed only when the recording is of another person (another pitch range)."""
     import librosa
     nan = {"f0_corr": float("nan"), "f0_rmse_cents": float("nan"), "vuv_err": float("nan")}
     feats = []
@@ -62,8 +64,8 @@ def pitch_match(wav16: np.ndarray, ref16: np.ndarray, speaker: str | None = None
     _, path = librosa.sequence.dtw(X=feats[0], Y=feats[1], metric="euclidean")
     path = path[::-1]
     tracks = []
-    for x, f in zip((wav16, ref16), feats):
-        t, f0 = _f0_track(x, speaker)
+    for x, f, who in zip((wav16, ref16), feats, (speaker, ref_speaker or speaker)):
+        t, f0 = _f0_track(x, who)
         centers = np.arange(f.shape[1]) * 0.01
         if len(t) == 0:
             return nan
