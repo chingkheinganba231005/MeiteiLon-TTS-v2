@@ -6,10 +6,12 @@ Word-internal spelling repairs happen later, in syllabify.normalize_word.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import charset as cs
 from .numbers import expand_numbers
@@ -95,6 +97,17 @@ def _abbreviation_dots(text: str) -> str:
     return "".join(out)
 
 
+# Words that are not said the way they are written, mostly loanwords: written -> said. Endings may follow.
+_SPOKEN_AS = json.loads((Path(__file__).resolve().parents[2] / "assets" / "spoken_as.json").read_text(encoding="utf-8"))
+
+
+def spoken(word: str) -> str:
+    for written, said in _SPOKEN_AS.items():
+        if word.startswith(written):
+            return said + word[len(written):]
+    return word
+
+
 def normalize_text(text: str, final_break: bool = True) -> NormalizedText:
     """Turn raw text into Meitei words and break markers."""
     unknown: Counter = Counter()
@@ -138,6 +151,7 @@ def normalize_text(text: str, final_break: bool = True) -> NormalizedText:
 
     # Drop "words" made only of marks (stray apun, lum used as a dot, ...).
     chunks = [c for c in chunks if c.kind == "break" or _has_letter(c.text)]
+    chunks = [Chunk("word", spoken(c.text)) if c.kind == "word" else c for c in chunks]
     chunks = _merge_breaks(chunks)
     if final_break and chunks and chunks[-1].kind == "word":
         chunks.append(Chunk("break", "major"))

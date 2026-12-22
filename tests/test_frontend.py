@@ -168,3 +168,9 @@ def test_a_dot_after_one_word_still_ends_the_sentence():
     from meiteilon2.frontend.normalize import normalize_text
     n = normalize_text("ꯃꯍꯥꯛ ꯂꯥꯛꯂꯦ. ꯑꯩ ꯆꯠꯂꯦ")
     assert [c.text for c in n.chunks if c.kind == "break"] == ["major", "major"]
+
+
+def test_words_not_said_as_written():
+    from meiteilon2.frontend.normalize import normalize_text
+    assert normalize_text("ꯄꯤꯖꯖꯥ ꯄꯤꯖꯖꯥꯒꯤ").words == ["ꯄꯤꯖꯥ", "ꯄꯤꯖꯥꯒꯤ"]
+    assert normalize_text("ꯊꯥꯖꯖꯕ ꯂꯩꯅꯅ").words == ["ꯊꯥꯖꯖꯕ", "ꯂꯩꯅꯅ"]  # these double letters are real syllables

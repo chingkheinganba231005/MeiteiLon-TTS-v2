@@ -574,10 +574,25 @@ So the voice of v1 is lost in part, and this is a line where the new voice is cl
 * **The male voice prompt.** The clip OmniVoice hears is not typical of him: 0.79 against his centre, where his average
   training clip has 0.87. The new male voice is closer to that one clip (0.69) than to the speaker (0.64).
 
+* **A more typical prompt gives most of the loss back.** Training clips of 5 to 12 s in calm styles were ranked by how close
+  they are to the speaker's centre (no test clips, no test texts). The same 12 sentences, rebuilt from v1:
+
+  | | whole clip | female | male | worst 1.2 s |
+  |---|---|---|---|---|
+  | v1 | 0.83 | 0.82 | 0.83 | 0.53 |
+  | old prompt | 0.67 | 0.72 | 0.62 | 0.36 |
+  | one typical clip (6.7 s) | 0.77 | 0.79 | 0.75 | 0.44 |
+  | two typical clips joined (12 s) | 0.76 | 0.78 | 0.74 | 0.43 |
+
+  One typical clip is +0.10 better than the old prompt (95 % interval +0.06 to +0.14, 11 of 12 sentences) and its worst part
+  +0.08 (+0.05 to +0.12). Two clips are no better and a third slower. The other scorecard lines show no clear change on 12
+  sentences. The new prompts are in `benchmark/omnivoice_refs_typical.json`.
+
 **2. A swallowed vowel** (ꯍꯟꯊꯔꯛꯄ said as "hantharkpa"). The text is split correctly. v1 makes ꯊ 0.25 s long (0.12 s in the
 recording) and hurries ꯔꯛ, and the new voice takes over v1's timing. It is a single slip and not a habit: over 1,150 syllables
 v1's lengths are right on average for open and closed syllables in every position, and 3 % are more than 1.7 times too long.
 
 **3. ꯄꯤꯖꯖꯥ (pizza) is read as written**, "pijaja"; the real speaker says ꯄꯤꯖꯥ. The spelling is common (11 training clips). A rule
-for doubled letters would break words that do have both syllables, such as ꯊꯥꯖꯖꯕ, so it needs a list of exceptions.
+for doubled letters would break words that do have both syllables, such as ꯊꯥꯖꯖꯕ or ꯂꯩꯅꯅ, so there is a list of exceptions,
+`assets/spoken_as.json`. Scoring uses the same list, so either spelling counts as right for every system.
 
