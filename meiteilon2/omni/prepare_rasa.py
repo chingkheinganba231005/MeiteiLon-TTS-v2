@@ -80,6 +80,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--emotions", action="store_true", help="keep the six emotion styles too")
     ap.add_argument("--style_labels", action="store_true", help='label clips "female, news" instead of "female"')
+    ap.add_argument("--ids", type=Path, help="JSON list: keep only these clips of the blocks")
     ap.add_argument("--min_dur", type=float, default=1.0)
     ap.add_argument("--max_dur", type=float, default=15.0)
     ap.add_argument("--dev_frac", type=float, default=0.05)
@@ -97,7 +98,8 @@ def main() -> None:
     ref_blocks = {(r["shard"], r["rg"]) for r in index if r["filename"].rsplit(".", 1)[0] in ref_ids}
 
     rows, skipped = [], {"emotion": 0, "length": 0, "test text": 0}
-    for r in read_blocks(blocks):
+    want = set(json.loads(a.ids.read_text(encoding="utf-8"))) if a.ids else None
+    for r in read_blocks(blocks, want=want):
         uid = r["filename"].rsplit(".", 1)[0]
         dur = float(r["duration"])
         if r["style"] in EMOTIONS and not a.emotions:

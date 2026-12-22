@@ -221,7 +221,7 @@ words is still up to the speech model.
 ## 8. OmniVoice trained on a little Rasa speech (CPU trial 1)
 
 The whole pipeline, end to end on a CPU: 320 Rasa clips (34 minutes, 2 voices, no emotional styles), 150 steps
-in 54 minutes, learning rate 2e-5, all weights trained. Then 40 sentences spoken by OmniVoice before and after,
+in 54 minutes, learning rate 2e-5, everything trained except the text embedding table (457 of 613 million weights). Then 40 sentences spoken by OmniVoice before and after,
 with the same settings for both (16 steps, the length model of section 7, the same seeds). Rows in
 `benchmark/scorecard_trial1.json`.
 
