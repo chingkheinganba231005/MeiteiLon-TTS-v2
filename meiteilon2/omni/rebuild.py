@@ -127,6 +127,10 @@ def main() -> None:
     ap.add_argument("--voiced_speakers", nargs="*", help="only these voices (default: all)")
     ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
     ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
+    ap.add_argument("--t_shift", type=float, default=0.1, help="OmniVoice's step schedule shift")
+    ap.add_argument("--layer_penalty", type=float, default=5.0, help="how strongly lower codebooks are filled first")
+    ap.add_argument("--position_temperature", type=float, default=5.0, help="randomness in which codes are filled first")
+    ap.add_argument("--class_temperature", type=float, default=0.0, help="0: always the likeliest code")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -146,7 +150,9 @@ def main() -> None:
     source = {p.stem: p for p in sorted(a.v1_dir.iterdir()) if p.suffix in (".wav", ".mp3", ".flac")}
     todo = [it for it in items if it["id"] in source and not (a.out / f"{it['id']}.wav").exists()
             and (not a.ids or it["id"] in set(a.ids))]
-    cfg = OmniVoiceGenerationConfig(num_step=a.num_step, guidance_scale=a.guidance, pad_duration=a.pad)
+    cfg = OmniVoiceGenerationConfig(num_step=a.num_step, guidance_scale=a.guidance, pad_duration=a.pad, t_shift=a.t_shift,
+                                    layer_penalty_factor=a.layer_penalty, position_temperature=a.position_temperature,
+                                    class_temperature=a.class_temperature)
     sr, hop = model.sampling_rate, model.audio_tokenizer.config.hop_length
 
     def rebuild(part: list[dict]) -> None:

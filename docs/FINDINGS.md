@@ -966,3 +966,48 @@ match with the recordings, per sentence):
 Each doubling adds about 0.007. Ten times as many sentences would add about 0.02 to the plan, and less to the speech
 (v1's decoder realizes 0.014 of the current 0.043). Rasa's training split is ten times larger, but v1 learned from it, so its
 plans there are closer to the recordings than on new text and the corrector would learn too small a change.
+
+## 26. Where the new voice is less natural than OmniVoice
+
+On the first 60 of the 300 test sentences (all female, mostly Wikipedia), the new voice (trial 4, section 23) is surely less
+natural than OmniVoice with the same prompts: UTMOS 3.86 against 3.95 (difference -0.09, 95 % interval -0.15 to -0.03),
+clarity 3.35 against 3.41. The recordings score 3.89 and v1 3.23. The gap is largest where v1's own clip is fuzzy (v1 under
+3.0, 14 sentences: -0.19) and small elsewhere (-0.06).
+
+What did not help, all on the 40 dev sentences:
+
+| tried | result |
+|---|---|
+| v1's decoder with less randomness (temperature 0.5 instead of 0.8) | v1 less natural: UTMOS 3.40 to 3.22, more bad clips (23 % to 28 %) |
+| stronger decoder guidance (2.5 instead of 1.5) | UTMOS 3.40 to 3.36, clarity 3.26 to 3.24 |
+| calmer pitch draws (0.4) in the new voice | no line surely different; pitch error 1.5 cents lower, contours 0.08 st worse |
+| re-making the first-codebook codes OmniVoice finds unlikely | how likely OmniVoice finds v1's codes does not follow naturalness (correlation 0.02) |
+| picking the clearest draw by harmonicity or cepstral peak | neither follows UTMOS in v1's 300 test clips (correlations -0.12 to +0.06) |
+
+v1 has recording-quality classes (its training gave the best class 0.035 more UTMOS), but its exported model only has the
+default class built in, and the trained weights for the others are not published.
+
+**The speaker's own recordings, rebuilt the same way** (trial 4, same prompts, all frames kept) score 3.87, below the new
+voice (3.93) and OmniVoice (4.02), with a melody match of 0.931. So a melody closer to the speaker's does not make the
+rebuilt voice more natural to UTMOS: v1's smoother melody scores higher than the real one. UTMOS also rates OmniVoice above
+the real recordings (4.02 against 3.79 on the 40 sentences, 3.95 against 3.89 on the 60 test sentences), so part of
+OmniVoice's lead on this line is a lead over real speech.
+
+**OmniVoice's own decoding settings in the rebuild.** `rebuild.py` now takes OmniVoice's other settings (`--t_shift`,
+`--layer_penalty`, `--position_temperature`, `--class_temperature`). The 20 female dev sentences, each setting against the
+current one (guidance 2.0, step schedule shift 0.1, 16 steps), naturalness (UTMOS), paired:
+
+| setting | naturalness | difference (95 % interval) | clarity |
+|---|---|---|---|
+| current | 3.91 | | 3.30 |
+| guidance 1.0 | 3.98 | +0.07 (+0.03 to +0.12) | 3.30 |
+| guidance 1.5 | 3.99 | +0.08 (+0.03 to +0.13) | 3.27 |
+| step schedule shift 0.5 | **4.01** | +0.10 (+0.03 to +0.20) | 3.29 |
+| 32 steps | 3.94 | +0.04 (-0.03 to +0.09) | 3.29 |
+| fill order without randomness | 3.93 | +0.03 (-0.06 to +0.11) | 3.30 |
+| codes drawn at temperature 0.5 | 3.86 | -0.04 (-0.13 to +0.03) | 3.28 |
+| OmniVoice on its own | 4.10 | | 3.30 |
+
+OmniVoice's default shift (0.1) fills few codes in the early steps and most in the last ones, which suits making speech
+from nothing. In the rebuild the first codebook is already there, and filling more evenly sounds more natural. The
+combinations, and whether they keep the other lines, are tested next.
