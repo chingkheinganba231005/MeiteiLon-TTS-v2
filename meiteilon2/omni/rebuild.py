@@ -12,7 +12,10 @@ their own prompt. V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the
 longer than half a second are cut, 0.1 s of silence is kept at each edge, and OmniVoice pads another 0.1 s on each side;
 `--pad 0` leaves the edges as short as the recordings', but naturalness, clarity and melody match then score lower,
 FINDINGS section 22). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
-keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them.
+keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them. `--voiced_dir DIR` keeps v1's codes
+only at the frames DIR/<id>.npy marks as voiced (one bool per frame), where all of the melody is, and lets OmniVoice make
+the consonants and pauses; `--voiced_grow N` widens (or, below 0, narrows) the voiced stretches by N frames on each side,
+and `--voiced_speakers M` does this only for the listed voices (FINDINGS section 23: it lifts the male voice's clarity).
 """
 from __future__ import annotations
 
@@ -42,6 +45,17 @@ def keep_only(codes, books: int, every: int, mask_id: int):
         import torch
         out[:, torch.arange(codes.shape[1]) % every != 0] = mask_id
     return out
+
+
+def widen(voiced, n: int):
+    """Voiced stretches widened by n frames on each side (narrowed for n < 0)."""
+    import numpy as np
+    if n == 0:
+        return voiced
+    k = np.ones(2 * abs(n) + 1)
+    if n > 0:
+        return np.convolve(voiced.astype(float), k, "same") > 0
+    return ~(np.convolve((~voiced).astype(float), k, "same") > 0)
 
 
 def fill(model, inputs: dict, start, cfg):
@@ -109,6 +123,9 @@ def main() -> None:
     ap.add_argument("--style_labels", action="store_true")
     ap.add_argument("--bf16", action="store_true", help="half precision, about twice as fast on a CPU with AMX")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--voiced_dir", type=Path, help="keep v1's codes only at the voiced frames marked in DIR/<id>.npy")
+    ap.add_argument("--voiced_speakers", nargs="*", help="only these voices (default: all)")
+    ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
     ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
     a = ap.parse_args()
 
@@ -145,6 +162,10 @@ def main() -> None:
             with torch.inference_mode():
                 codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
                 codes = keep_only(codes, a.keep, a.every, model.config.audio_mask_id)
+                if a.voiced_dir and (not a.voiced_speakers or it["speaker"] in a.voiced_speakers):
+                    v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
+                    v = widen(np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]], a.voiced_grow)
+                    codes[:, torch.from_numpy(~v)] = model.config.audio_mask_id
                 p = prompts.get(f'{it["speaker"]}_{(it.get("style") or "").upper()}', prompts[it["speaker"]])
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),

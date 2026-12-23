@@ -865,3 +865,32 @@ reason the new voice runs 2 % longer than the recordings: without the padding it
 the edges as short as the recordings', trial 4's clips score surely lower on naturalness (-0.02), clarity (-0.03), melody
 match (-0.007) and pitch error (+2.8 cents), and only the length line improves (1.02 to 0.99, not surely). The judges like a
 little silence around speech, so the padding stays (`rebuild.py --pad`, default 0.1 s, as in OmniVoice).
+
+## 23. Keeping v1's codes only where there is pitch
+
+The combined voice keeps v1's first layer of audio codes at every frame (section 13). The melody lives only in the voiced
+frames (vowels and voiced consonants); the unvoiced ones (other consonants, pauses) carry none. With `rebuild.py
+--voiced_dir`, v1's codes are kept only at the frames that Praat finds voiced in v1's speech (63 % of the frames on the 40
+sentences, `voicing` masks made with the scorecard's pitch tracker), and OmniVoice makes the rest. Trial 4's model, the
+typical prompts, 16 steps, the 40 sentences:
+
+| | v1 | OmniVoice, same prompts | all frames | voiced frames | voiced, widened by one frame |
+|---|---|---|---|---|---|
+| clarity (DNSMOS) | 3.26 | 3.28 | 3.24 | **3.28** | 3.27 |
+| its speech part, female / male | 3.58 / 3.42 | 3.57 / 3.48 | 3.54 / 3.40 | 3.56 / **3.48** | 3.55 / 3.47 |
+| naturalness (UTMOS), female / male | 3.43 / 3.39 | 4.10 / 3.95 | 3.91 / 3.96 | 3.84 / 3.95 | 3.93 / 3.96 |
+| melody match, female / male | 0.711 / 0.659 | 0.486 / 0.550 | 0.724 / 0.684 | 0.713 / 0.680 | 0.676 / 0.682 |
+| character errors / (STT) | 4.9 / 4.9 % | 3.3 / 3.3 % | 3.3 / 3.8 % | 3.7 / 3.4 % | 3.7 / 3.7 % |
+| likeness to the speaker | 0.826 | 0.793 | 0.787 | 0.791 | 0.788 |
+
+* **The male voice's clarity problem was in the unvoiced frames.** With OmniVoice making them, the speech part of its
+  clarity goes from 3.40 to 3.48, OmniVoice's level, and its melody match stays (0.680 against 0.684). The background part
+  of DNSMOS was never behind (4.13 against OmniVoice's 4.12).
+* **The female voice gains nothing** (clarity 3.30 either way) and its naturalness and melody lean lower, so it keeps all
+  frames: `--voiced_speakers M`. Widening the voiced stretches keeps only part of the male gain.
+* **Where OmniVoice's female voice is more natural.** On the reading sentences the new voice is level or ahead (book 4.12
+  against 4.06, Wikipedia 3.99 against 3.95). OmniVoice's lead comes from the emotional and conversational sentences, where
+  the real recordings themselves score low (surprise 2.83, disgust 2.85, anger 3.63; OmniVoice 3.92 to 4.17) and where it
+  also speaks much faster than the speaker (female sentences 0.81 of the recordings' length). The 300 test sentences have
+  no emotional styles (book, conversation, news and Wikipedia only).
+* The per-voice setting was chosen on these 40 sentences; the 300 test sentences check it on new ones.
