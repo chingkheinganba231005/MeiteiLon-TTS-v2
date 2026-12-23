@@ -18,3 +18,30 @@ def test_keep_only_hides_the_rest():
     thin = keep_only(codes, 2, 3, -1)
     assert (thin[:2, ::3] == codes[:2, ::3]).all()
     assert int((thin != -1).sum()) == 2 * 3 and codes[7, 6] == 55
+
+
+def test_two_rows_puts_the_target_alone_in_the_second_row():
+    import pytest
+    torch = pytest.importorskip("torch")
+    from meiteilon2.omni.rebuild import two_rows
+    total, frames = 9, 4
+    inputs = {"input_ids": torch.arange(2 * total).view(1, 2, total), "audio_mask": torch.zeros(1, total, dtype=torch.bool)}
+    inputs["audio_mask"][0, total - frames:] = True
+    start = torch.full((2, frames), -1)
+    start[0] = torch.tensor([5, 6, 7, 8])
+    batch, audio_mask, attention, n = two_rows(inputs, start, -1)
+    assert n == total and batch.shape == (2, 2, total)
+    assert (batch[0, :, total - frames:] == start).all() and (batch[0, :, :total - frames] == inputs["input_ids"][0, :, :total - frames]).all()
+    assert (batch[1, :, :frames] == start).all() and (batch[1, :, frames:] == -1).all()
+    assert audio_mask[1, :frames].all() and not audio_mask[1, frames:].any()
+    assert attention[1, 0, :frames, :frames].all() and not attention[1, 0, :frames, frames:].any()
+
+
+def test_widen_grows_and_shrinks_stretches():
+    import pytest
+    np = pytest.importorskip("numpy")
+    from meiteilon2.omni.rebuild import widen
+    v = np.array([0, 0, 0, 1, 0, 0, 1, 1, 1, 0], bool)
+    assert widen(v, 1).tolist() == [0, 0, 1, 1, 1, 1, 1, 1, 1, 1]
+    assert widen(v, -1).tolist() == [0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+    assert widen(v, 0) is v

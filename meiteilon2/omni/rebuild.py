@@ -16,6 +16,9 @@ keeps v1's codes at every second frame, which leaves OmniVoice more freedom betw
 only at the frames DIR/<id>.npy marks as voiced (one bool per frame), where all of the melody is, and lets OmniVoice make
 the consonants and pauses; `--voiced_grow N` widens (or, below 0, narrows) the voiced stretches by N frames on each side,
 and `--voiced_speakers M` does this only for the listed voices (FINDINGS section 23: it lifts the male voice's clarity).
+`--fix_spots -2` also hands OmniVoice the frames where the text disagrees with v1's first-codebook code (OmniVoice's
+log-probability of the code with the text and prompt, minus without them, is below -2; widened by `--fix_grow` frames):
+where v1 has probably said something other than the text (FINDINGS section 27). It costs `--fix_passes` more passes.
 """
 from __future__ import annotations
 
@@ -69,14 +72,10 @@ def guided(c_logits, u_logits, weights, mask_id: int):
     return lp.argmax(-1), lp.max(-1)[0]
 
 
-def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
-         step_guidance: list[float] | None = None):
-    """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
-    layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
-    step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale."""
+def two_rows(inputs: dict, start, mask_id: int):
+    """The two rows OmniVoice decodes together: the text, prompt and target, and the target alone."""
     import torch
-    from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
-    mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
+    n_books, frames = start.shape
     ids, audio = inputs["input_ids"].clone(), inputs["audio_mask"]
     total = ids.shape[2]
     ids[0, :, total - frames:] = start
@@ -88,6 +87,39 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
     attention[0], attention[1, :, :frames, :frames] = True, True
     pad = torch.arange(frames, total)
     attention[1, :, pad, pad] = True
+    return batch, audio_mask, attention, total
+
+
+def disagreement(model, inputs: dict, start, passes: int = 4):
+    """For each first-codebook code in `start` (the other codebooks hidden): its log-probability with the text and prompt
+    minus without them, the code itself hidden (`passes` passes, every passes-th frame hidden in each). Strongly negative:
+    the text disagrees with the code."""
+    import torch
+    import torch.nn.functional as F
+    mask_id, frames = model.config.audio_mask_id, start.shape[1]
+    out = torch.zeros(frames)
+    for k in range(passes):
+        hide = torch.arange(frames) % passes == k
+        part = start.clone()
+        part[0, hide] = mask_id
+        batch, audio_mask, attention, total = two_rows(inputs, part, mask_id)
+        logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
+        c = F.log_softmax(logits[0, 0, total - frames:], -1)
+        u = F.log_softmax(logits[1, 0, :frames], -1)
+        code = start[0][:, None]
+        out[hide] = (c.gather(-1, code) - u.gather(-1, code))[:, 0][hide]
+    return out.numpy()
+
+
+def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
+         step_guidance: list[float] | None = None):
+    """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
+    layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
+    step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale."""
+    import torch
+    from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
+    mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
+    batch, audio_mask, attention, total = two_rows(inputs, start, mask_id)
     tokens = start.clone()
     layer = torch.arange(n_books).view(-1, 1)
     times = _get_time_steps(t_start=0.0, t_end=1.0, num_step=cfg.num_step, t_shift=cfg.t_shift).tolist()
@@ -162,6 +194,9 @@ def main() -> None:
     ap.add_argument("--class_temperature", type=float, default=0.0, help="0: always the likeliest code")
     ap.add_argument("--layer_guidance", help="a guidance weight per codebook, e.g. 2,2,2,2,0.5,0.5,0.5,0.5 (overrides --guidance)")
     ap.add_argument("--step_guidance", help="a guidance weight per step, e.g. 2,2,2,2,2,2,2,2,0.5,... (overrides --guidance)")
+    ap.add_argument("--fix_spots", type=float, help="also re-make frames where the text disagrees with v1's code below this")
+    ap.add_argument("--fix_grow", type=int, default=1, help="widen those spots by N frames on each side")
+    ap.add_argument("--fix_passes", type=int, default=4, help="passes used to find them")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -206,6 +241,7 @@ def main() -> None:
             half = torch.autocast("cpu", dtype=torch.bfloat16) if a.bf16 else contextlib.nullcontext()
             with torch.inference_mode():
                 codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
+                first = keep_only(codes, 1, 1, model.config.audio_mask_id)
                 codes = keep_only(codes, a.keep, a.every, model.config.audio_mask_id)
                 if a.voiced_dir and (not a.voiced_speakers or it["speaker"] in a.voiced_speakers):
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
@@ -215,6 +251,10 @@ def main() -> None:
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
                     label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
+                if a.fix_spots is not None:
+                    with half:
+                        d = disagreement(model, inputs, first, a.fix_passes)
+                    codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
                 with half:
                     tokens = fill(model, inputs, codes, cfg, layer_w, step_w)
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)

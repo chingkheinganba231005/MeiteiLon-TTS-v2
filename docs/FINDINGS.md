@@ -1057,7 +1057,7 @@ each of v1's first-codebook codes, OmniVoice (trial 4) gives its log-probability
 them, the code hidden (4 passes, every 4th frame hidden in each). Where the text makes v1's code much less likely (the
 difference below -2, 2.5 % of the frames), v1 has probably said something other than the text. These frames, widened by
 one frame on each side (7.6 % of the kept frames), are handed to OmniVoice to make, like the unvoiced frames of the male
-voice (`--voiced_dir` with the new masks). At the sentence level the share of such frames follows v1's error rate only
+voice (`rebuild.py --fix_spots -2`; 4 more passes per sentence). At the sentence level the share of such frames follows v1's error rate only
 loosely (correlation 0.25).
 
 The 40 dev sentences (female / male):
