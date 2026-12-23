@@ -1049,3 +1049,33 @@ voice keeps all of v1's first codebook, and its melody even improves.
 * Even at guidance 2 the new voice makes more errors than OmniVoice (76 / 80 against 72 / 72). Most are inherited
   from v1's speech: v1 makes about 90 on its own, and where v1 says a word wrongly the rebuild keeps it (for example
   HAPPY_00201, "ꯃꯃꯤꯔꯣꯏ ꯑꯃ" heard as "ꯃꯃꯤꯔꯣꯛ ꯌꯥꯝ": 6 errors against OmniVoice's 1).
+
+## 27. Re-making the spots where v1 says a word wrongly
+
+Most of the new voice's extra errors against OmniVoice come from v1's first codebook (section 26). **Finding them**: for
+each of v1's first-codebook codes, OmniVoice (trial 4) gives its log-probability with the text and prompt and without
+them, the code hidden (4 passes, every 4th frame hidden in each). Where the text makes v1's code much less likely (the
+difference below -2, 2.5 % of the frames), v1 has probably said something other than the text. These frames, widened by
+one frame on each side (7.6 % of the kept frames), are handed to OmniVoice to make, like the unvoiced frames of the male
+voice (`--voiced_dir` with the new masks). At the sentence level the share of such frames follows v1's error rate only
+loosely (correlation 0.25).
+
+The 40 dev sentences (female / male):
+
+| | character errors, IndicConformer | (STT) | naturalness | melody match | likeness |
+|---|---|---|---|---|---|
+| v1 | 50 / 59 | 57 / 52 | 3.43 / 3.39 | 0.711 / 0.659 | 0.826 |
+| OmniVoice, same prompts | 38 / 34 | 35 / 37 | 4.10 / 3.95 | 0.486 / 0.550 | 0.793 |
+| new voice, guidance 2 | 33 / 43 | 42 / 38 | 3.91 / 3.95 | 0.724 / 0.680 | 0.793 |
+| re-made spots, guidance 2 | 37 / 34 | 38 / 36 | 3.97 / 3.96 | 0.701 / 0.653 | 0.792 |
+| new voice, guidance 0.5 | 44 / 43 | 49 / 45 | 4.05 / 4.10 | 0.733 / 0.635 | 0.798 |
+| re-made spots, guidance 0.5 | 40 / 31 | 45 / 39 | 4.00 / 4.10 | 0.695 / 0.658 | **0.802** |
+
+* **Errors drop to OmniVoice's level** at guidance 2 (71 / 74 against 72 / 72). The clearest case: HAPPY_00201, where v1
+  runs "ꯃꯃꯤꯔꯣꯏ ꯑꯃ" together; the spot is found and OmniVoice says it right (6 and 4 errors to none).
+* With guidance 0.5 the male voice gains (31 errors, naturalness 4.10), the female voice less.
+* **The melody costs are mostly noise.** At the re-made frames the pitch moves by 54 cents on average (7 % of them by
+  more than 200). But the kept frames move too, by 34 cents on average (2.2 % by more than 200): any change to what is
+  hidden changes the order in which OmniVoice fills the other codebooks, and with it the pitch a little everywhere. On 40
+  sentences, melody differences of 0.02 to 0.03 are what a second rebuild with any small change gives.
+* The remaining differences on 40 sentences are within this noise, so the setting is checked on the 300 test sentences.
