@@ -1079,3 +1079,33 @@ The 40 dev sentences (female / male):
   hidden changes the order in which OmniVoice fills the other codebooks, and with it the pitch a little everywhere. On 40
   sentences, melody differences of 0.02 to 0.03 are what a second rebuild with any small change gives.
 * The remaining differences on 40 sentences are within this noise, so the setting is checked on the 300 test sentences.
+
+## 28. The pitch error line rewards a slightly narrower melody
+
+The new voice follows the speaker's melody more closely than v1 (higher correlation) but scores a larger pitch error
+(section 26). Why:
+
+* **Not octave jumps.** Frames more than 700 cents from the recording are as rare in the new voice as in v1 (1.6 % against
+  1.8 %); without them the errors are 206 and 194 cents. The whole curve is a little further off.
+* **The melody correction widens the range.** v1's own melody is flatter than the speaker's (pitch movement 2.71 / 3.24
+  semitones, female / male, against 3.08 / 4.09); the correction brings it to 3.03 / 3.83. For two curves with
+  correlation r, the error is smallest when the predicted curve is r times as wide as the real one
+  (error² = a² + b² − 2·r·a·b). With r near 0.7, matching the speaker's full range costs error, though it sounds less flat.
+* **v1's own melody varies a lot from draw to draw.** v1 plans its pitch with random draws (temperature 0.8). The same v1
+  with other seeds scores 291 instead of 283 cents on the male sentences, and single sentences move by up to 190 cents.
+  On 40 sentences a pitch-error difference under about 10 cents is within this.
+
+`V1TTS.plan_range` (`--plan_range`) scales the corrected pitch plan around its mean before v1 speaks. In v1's own sound,
+same seeds, the 40 dev sentences (female / male):
+
+| | melody match | pitch error (cents) | pitch movement (st) |
+|---|---|---|---|
+| recordings | | | 3.08 / 4.09 |
+| v1 (the scorecard's draw) | 0.711 / 0.659 | 206 / 283 | 2.71 / 3.24 |
+| v1, the same seeds as below | 0.715 / 0.663 | 204 / 291 | 2.66 / 3.33 |
+| with the correction | **0.733** / **0.673** | 206 / 303 | 3.03 / 3.83 |
+| with the correction, range 0.95 | 0.732 / 0.664 | **201** / 299 | 2.91 / 3.68 |
+| with the correction, range 0.90 | 0.720 / 0.663 | 204 / 296 | 2.78 / 3.53 |
+
+At 0.95 the female voice is ahead of v1 on all three lines. The male voice keeps more of its range (closer to the speaker
+than v1) at a cost in pitch error that is about the size of v1's draw-to-draw noise. 0.95 is used for the 300 test sentences.

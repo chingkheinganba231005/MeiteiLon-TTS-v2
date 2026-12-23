@@ -68,6 +68,9 @@ class V1TTS:
     # add to the pitch plan [S, P]. Used only with a prosody graph that has a `contours_add` input
     # (baselines/v1_graph.py); tone/melody.py's MelodyCorrector is one.
     melody_source = None
+    # Scale the (corrected) pitch plan around its mean (1 = as is). With imperfect correlation a slightly narrower plan
+    # lands closer to the speaker's pitch (FINDINGS section 28). Needs a prosody graph with a `contours_add` input.
+    plan_range = 1.0
     # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
     # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
     # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
@@ -135,6 +138,9 @@ class V1TTS:
             if self.melody_source is not None and ts.n_syllables:
                 add = self.melody_source(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty])
                 pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
+            if self.plan_range != 1.0 and ts.n_syllables:
+                c = self._run("prosody", pfeeds)["contours"].reshape(S, P)
+                pfeeds["contours_add"] = (pfeeds["contours_add"] + (self.plan_range - 1) * (c - c.mean())[None]).astype(np.float32)
         shift = None
         if self.pitch_editor is not None and ts.n_syllables:
             if "contours_add" not in pfeeds:
@@ -206,6 +212,8 @@ def main() -> None:
     ap.add_argument("--pitch_edit", metavar="DENOISE,SHAPE,LEVEL,PUSH", help="with --melody: change the finished speech's pitch "
                     "directly (tone/pitch_edit.py's PitchPlan weights) instead of through the decoder")
     ap.add_argument("--pitch_expand", type=float, default=1.0, help="scale the pitch around each clip's mean, after the change")
+    ap.add_argument("--plan_range", type=float, default=1.0, help="scale the pitch plan around its mean (needs a --source from "
+                    "v1_graph); 0.95 with --melody is the TTS v2 setting")
     a = ap.parse_args()
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = items[: a.max] if a.max else items
@@ -224,6 +232,9 @@ def main() -> None:
         else:
             tts.melody_source = corrector
     tts.pitch_expand = a.pitch_expand
+    if a.plan_range != 1.0 and not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
+        ap.error("--plan_range needs a --source made by meiteilon2.baselines.v1_graph")
+    tts.plan_range = a.plan_range
     styles = {s.upper() for s in tts.meta["styles"]}
     for k, it in enumerate(items):
         path = out / f"{it['id']}.wav"
