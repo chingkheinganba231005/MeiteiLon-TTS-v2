@@ -19,6 +19,8 @@ and `--voiced_speakers M` does this only for the listed voices (FINDINGS section
 `--fix_spots -2` also hands OmniVoice the frames where the text disagrees with v1's first-codebook code (OmniVoice's
 log-probability of the code with the text and prompt, minus without them, is below -2; widened by `--fix_grow` frames):
 where v1 has probably said something other than the text (FINDINGS section 27). It costs `--fix_passes` more passes.
+`--text_guidance T --prompt_guidance P` guides toward the text and toward the speaker's prompt separately (a third row
+without the prompt; equal weights are the usual `--guidance`).
 """
 from __future__ import annotations
 
@@ -72,22 +74,34 @@ def guided(c_logits, u_logits, weights, mask_id: int):
     return lp.argmax(-1), lp.max(-1)[0]
 
 
-def two_rows(inputs: dict, start, mask_id: int):
-    """The two rows OmniVoice decodes together: the text, prompt and target, and the target alone."""
+def two_rows(inputs: dict, start, mask_id: int, text_only: dict | None = None):
+    """The rows OmniVoice decodes together: the text, prompt and target; with `text_only` (inputs without the prompt)
+    also the text and target; and the target alone. Returns the batch, its masks, and where each row's target starts."""
     import torch
     n_books, frames = start.shape
-    ids, audio = inputs["input_ids"].clone(), inputs["audio_mask"]
-    total = ids.shape[2]
-    ids[0, :, total - frames:] = start
-    batch = torch.full((2, n_books, total), mask_id, dtype=torch.long)
-    batch[0], batch[1, :, :frames] = ids[0], start
-    audio_mask = torch.zeros((2, total), dtype=torch.bool)
-    audio_mask[0], audio_mask[1, :frames] = audio[0], True
-    attention = torch.zeros((2, 1, total, total), dtype=torch.bool)
-    attention[0], attention[1, :, :frames, :frames] = True, True
-    pad = torch.arange(frames, total)
-    attention[1, :, pad, pad] = True
-    return batch, audio_mask, attention, total
+    parts = [inputs] + ([text_only] if text_only is not None else [])
+    total = inputs["input_ids"].shape[2]
+    rows = len(parts) + 1
+    batch = torch.full((rows, n_books, total), mask_id, dtype=torch.long)
+    audio_mask = torch.zeros((rows, total), dtype=torch.bool)
+    attention = torch.zeros((rows, 1, total, total), dtype=torch.bool)
+    starts = []
+    for r, part in enumerate(parts):
+        n = part["input_ids"].shape[2]
+        batch[r, :, :n] = part["input_ids"][0]
+        batch[r, :, n - frames:n] = start
+        audio_mask[r, :n] = part["audio_mask"][0]
+        attention[r, :, :n, :n] = True
+        starts.append(n - frames)
+    batch[-1, :, :frames] = start
+    audio_mask[-1, :frames] = True
+    attention[-1, :, :frames, :frames] = True
+    starts.append(0)
+    for r in range(1, rows):  # padding attends only to itself
+        n = starts[r] + frames
+        pad = torch.arange(n, total)
+        attention[r, :, pad, pad] = True
+    return batch, audio_mask, attention, starts
 
 
 def disagreement(model, inputs: dict, start, passes: int = 4):
@@ -102,9 +116,9 @@ def disagreement(model, inputs: dict, start, passes: int = 4):
         hide = torch.arange(frames) % passes == k
         part = start.clone()
         part[0, hide] = mask_id
-        batch, audio_mask, attention, total = two_rows(inputs, part, mask_id)
+        batch, audio_mask, attention, starts = two_rows(inputs, part, mask_id)
         logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
-        c = F.log_softmax(logits[0, 0, total - frames:], -1)
+        c = F.log_softmax(logits[0, 0, starts[0]:], -1)
         u = F.log_softmax(logits[1, 0, :frames], -1)
         code = start[0][:, None]
         out[hide] = (c.gather(-1, code) - u.gather(-1, code))[:, 0][hide]
@@ -112,21 +126,31 @@ def disagreement(model, inputs: dict, start, passes: int = 4):
 
 
 def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
-         step_guidance: list[float] | None = None):
+         step_guidance: list[float] | None = None, split: tuple[dict, float, float] | None = None):
     """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
     layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
-    step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale."""
+    step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale.
+    split: (inputs without the prompt, text weight, prompt weight): guidance toward the text and toward the prompt
+    separately; equal weights w are the usual guidance w."""
     import torch
     from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
     mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
-    batch, audio_mask, attention, total = two_rows(inputs, start, mask_id)
+    batch, audio_mask, attention, starts = two_rows(inputs, start, mask_id, split[0] if split else None)
+    total = batch.shape[2]
     tokens = start.clone()
     layer = torch.arange(n_books).view(-1, 1)
     times = _get_time_steps(t_start=0.0, t_end=1.0, num_step=cfg.num_step, t_shift=cfg.t_shift).tolist()
     for k, n in enumerate(step_sizes(int((tokens == mask_id).sum()), times)):
         if n <= 0:
             continue
-        if step_guidance is not None:
+        if split is not None:
+            import torch.nn.functional as F
+            logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
+            c, t, u = (F.log_softmax(logits[r:r + 1, :, s:s + frames], -1) for r, s in enumerate(starts))
+            lp = torch.log_softmax(c + split[2] * (c - t) + split[1] * (t - u), -1)
+            lp[..., mask_id] = -float("inf")
+            pred, score = lp.argmax(-1), lp.max(-1)[0]
+        elif step_guidance is not None:
             g = step_guidance[k]
             if g == 0:
                 logits = model(input_ids=batch[:1], audio_mask=audio_mask[:1], attention_mask=attention[:1]).logits.float()
@@ -149,8 +173,8 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
         score = score.masked_fill(tokens != mask_id, -float("inf"))
         best = score.flatten().topk(n).indices
         tokens.view(-1)[best] = pred[0].flatten()[best]
-        batch[0, :, total - frames:] = tokens
-        batch[1, :, :frames] = tokens
+        for r, s in enumerate(starts):
+            batch[r, :, s:s + frames] = tokens
     return tokens
 
 
@@ -194,6 +218,8 @@ def main() -> None:
     ap.add_argument("--class_temperature", type=float, default=0.0, help="0: always the likeliest code")
     ap.add_argument("--layer_guidance", help="a guidance weight per codebook, e.g. 2,2,2,2,0.5,0.5,0.5,0.5 (overrides --guidance)")
     ap.add_argument("--step_guidance", help="a guidance weight per step, e.g. 2,2,2,2,2,2,2,2,0.5,... (overrides --guidance)")
+    ap.add_argument("--text_guidance", type=float, help="guidance toward the text, separately from --prompt_guidance")
+    ap.add_argument("--prompt_guidance", type=float, help="guidance toward the speaker's prompt (needs --text_guidance)")
     ap.add_argument("--fix_spots", type=float, help="also re-make frames where the text disagrees with v1's code below this")
     ap.add_argument("--fix_grow", type=int, default=1, help="widen those spots by N frames on each side")
     ap.add_argument("--fix_passes", type=int, default=4, help="passes used to find them")
@@ -228,6 +254,8 @@ def main() -> None:
         ap.error(f"--step_guidance needs {a.num_step} weights, and goes without --layer_guidance")
     if (step_w or layer_w) and a.class_temperature > 0:
         ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
+    if (a.text_guidance is None) != (a.prompt_guidance is None) or (a.text_guidance is not None and (step_w or layer_w or a.class_temperature > 0)):
+        ap.error("--text_guidance and --prompt_guidance go together, with --class_temperature 0 and no other guidance option")
 
     def rebuild(part: list[dict]) -> None:
         for it in part:
@@ -251,12 +279,18 @@ def main() -> None:
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
                     label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
+                split = None
+                if a.text_guidance is not None:
+                    alone = model._prepare_inference_inputs(
+                        frontend_text(it["text"]), codes.shape[1], None, None, _resolve_language("mni"),
+                        label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
+                    split = (alone, a.text_guidance, a.prompt_guidance)
                 if a.fix_spots is not None:
                     with half:
                         d = disagreement(model, inputs, first, a.fix_passes)
                     codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
                 with half:
-                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w)
+                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split)
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
             path = a.out / f"{it['id']}.wav"
             tmp = path.with_name(path.stem + ".part.wav")

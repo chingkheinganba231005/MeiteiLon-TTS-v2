@@ -29,8 +29,8 @@ def test_two_rows_puts_the_target_alone_in_the_second_row():
     inputs["audio_mask"][0, total - frames:] = True
     start = torch.full((2, frames), -1)
     start[0] = torch.tensor([5, 6, 7, 8])
-    batch, audio_mask, attention, n = two_rows(inputs, start, -1)
-    assert n == total and batch.shape == (2, 2, total)
+    batch, audio_mask, attention, starts = two_rows(inputs, start, -1)
+    assert starts == [total - frames, 0] and batch.shape == (2, 2, total)
     assert (batch[0, :, total - frames:] == start).all() and (batch[0, :, :total - frames] == inputs["input_ids"][0, :, :total - frames]).all()
     assert (batch[1, :, :frames] == start).all() and (batch[1, :, frames:] == -1).all()
     assert audio_mask[1, :frames].all() and not audio_mask[1, frames:].any()
@@ -45,3 +45,21 @@ def test_widen_grows_and_shrinks_stretches():
     assert widen(v, 1).tolist() == [0, 0, 1, 1, 1, 1, 1, 1, 1, 1]
     assert widen(v, -1).tolist() == [0, 0, 0, 0, 0, 0, 0, 1, 0, 0]
     assert widen(v, 0) is v
+
+
+def test_two_rows_with_a_row_without_the_prompt():
+    import pytest
+    torch = pytest.importorskip("torch")
+    from meiteilon2.omni.rebuild import two_rows
+    total, short, frames = 9, 6, 4
+    full = {"input_ids": torch.arange(2 * total).view(1, 2, total), "audio_mask": torch.zeros(1, total, dtype=torch.bool)}
+    alone = {"input_ids": 100 + torch.arange(2 * short).view(1, 2, short), "audio_mask": torch.zeros(1, short, dtype=torch.bool)}
+    alone["audio_mask"][0, short - frames:] = True
+    start = torch.full((2, frames), -1)
+    start[0] = torch.tensor([5, 6, 7, 8])
+    batch, audio_mask, attention, starts = two_rows(full, start, -1, alone)
+    assert starts == [total - frames, short - frames, 0] and batch.shape == (3, 2, total)
+    assert (batch[1, :, short - frames:short] == start).all() and (batch[1, :, :2] == alone["input_ids"][0, :, :2]).all()
+    assert (batch[1, :, short:] == -1).all() and not audio_mask[1, short:].any() and audio_mask[1, short - frames:short].all()
+    assert attention[1, 0, :short, :short].all() and not attention[1, 0, :short, short:].any()
+    assert attention[1, 0, short, short] and not attention[1, 0, short, 0]
