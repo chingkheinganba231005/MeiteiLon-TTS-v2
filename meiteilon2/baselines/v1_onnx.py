@@ -68,6 +68,11 @@ class V1TTS:
     # add to the pitch plan [S, P]. Used only with a prosody graph that has a `contours_add` input
     # (baselines/v1_graph.py); tone/melody.py's MelodyCorrector is one.
     melody_source = None
+    # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
+    # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
+    # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
+    pitch_editor = None
+    pitch_expand = 1.0
 
     def __init__(self, source: str = REPO, threads: int = 4):
         import onnxruntime as ort
@@ -130,6 +135,12 @@ class V1TTS:
             if self.melody_source is not None and ts.n_syllables:
                 add = self.melody_source(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty])
                 pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
+        shift = None
+        if self.pitch_editor is not None and ts.n_syllables:
+            if "contours_add" not in pfeeds:
+                raise ValueError("pitch_editor needs a model folder made by meiteilon2.baselines.v1_graph")
+            shift = np.asarray(self.pitch_editor(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty]),
+                               np.float32)
         pros = self._run("prosody", pfeeds)
         M = self.meta["n_mels"]
         x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
@@ -146,7 +157,7 @@ class V1TTS:
         self.last = {"durations": dur, "syl_idx": ts.syl_idx, "role": ts.role, "tones": pros.get("tones_used", pros["tones"]).reshape(-1),
                      "model_tones": pros["tones"].reshape(-1),
                      "contours": pros["contours"].reshape(-1, P), "lf0": pros["lf0"].reshape(-1),
-                     "n_syl": ts.n_syllables}
+                     "n_syl": ts.n_syllables, "shift_st": shift}
         return self._run("vocoder", {"mel": mel[None].astype(np.float32)})["wav"].reshape(-1)
 
     def __call__(self, text: str, speaker: str = "F", style: str = "NEWS", seed: int | None = None,
@@ -166,7 +177,17 @@ class V1TTS:
             if k < len(sents) - 1:
                 parts.append(np.zeros(int(pause * self.sample_rate), np.float32))
                 offset += len(parts[-1])
-        return np.concatenate(parts).astype(np.float32), self.sample_rate
+        wav = np.concatenate(parts).astype(np.float32)
+        if any(t["shift_st"] is not None for t in self.trace) or self.pitch_expand != 1.0:
+            from ..tone.pitch_edit import edit_pitch
+            hop, times, shift = self.meta["hop_length"], [], []
+            for t in self.trace:
+                if t["shift_st"] is not None:
+                    times.append((t["offset"] + (np.arange(len(t["shift_st"])) + 0.5) * hop) / self.sample_rate)
+                    shift.append(t["shift_st"])
+            wav = edit_pitch(wav, self.sample_rate, np.concatenate(times) if times else None,
+                             np.concatenate(shift) if shift else None, speaker, expand=self.pitch_expand)
+        return wav, self.sample_rate
 
 
 def main() -> None:
@@ -182,6 +203,9 @@ def main() -> None:
     ap.add_argument("--tone_shift", type=float, default=0.0, help="with --melody: 1 takes out its average push per tone class")
     ap.add_argument("--melody_strength", type=float, default=1.0, help="with --melody: scales the rest of the change")
     ap.add_argument("--melody_height", type=float, default=1.0, help="with --melody: scales its moves of whole syllables")
+    ap.add_argument("--pitch_edit", metavar="DENOISE,SHAPE,LEVEL,PUSH", help="with --melody: change the finished speech's pitch "
+                    "directly (tone/pitch_edit.py's PitchPlan weights) instead of through the decoder")
+    ap.add_argument("--pitch_expand", type=float, default=1.0, help="scale the pitch around each clip's mean, after the change")
     a = ap.parse_args()
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = items[: a.max] if a.max else items
@@ -192,8 +216,14 @@ def main() -> None:
         from ..tone.melody import MelodyCorrector
         if not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
             ap.error("--melody needs a --source made by meiteilon2.baselines.v1_graph")
-        tts.melody_source = MelodyCorrector(a.melody, strength=a.melody_strength, tone_shift=a.tone_shift,
-                                            height=a.melody_height)
+        corrector = MelodyCorrector(a.melody, strength=a.melody_strength, tone_shift=a.tone_shift, height=a.melody_height)
+        if a.pitch_edit:
+            from ..tone.pitch_edit import PitchPlan
+            dn, sh, lv, pu = (float(v) for v in a.pitch_edit.split(","))
+            tts.pitch_editor = PitchPlan(corrector, denoise=dn, shape=sh, level=lv, push=pu)
+        else:
+            tts.melody_source = corrector
+    tts.pitch_expand = a.pitch_expand
     styles = {s.upper() for s in tts.meta["styles"]}
     for k, it in enumerate(items):
         path = out / f"{it['id']}.wav"

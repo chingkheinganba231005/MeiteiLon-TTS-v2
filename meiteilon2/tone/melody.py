@@ -192,17 +192,23 @@ class MelodyCorrector:
         if tone_shift and not self.class_mean:
             raise ValueError(f"{path} has no class means: run `python -m meiteilon2.tone.melody classes`")
 
-    def __call__(self, tts, ts, text: dict, feeds: dict, speaker: str, style: str) -> np.ndarray:
+    def parts(self, tts, ts, text: dict, feeds: dict, speaker: str, style: str) -> dict:
+        """The networks' change in semitones [S, 4], in three parts that add up to it: `push`, the average change of
+        the syllable's tone class; `level`, the rest of the move of the whole syllable; `shape`, the change inside it."""
         from ..eval.tone import positions
         x = v1_view(tts, ts, text, feeds)
         x.update(lab=np.asarray(self.lexicon.labels_for(ts)), pos=positions(ts), spk="FM".index(speaker), style=style)
         x["plan"] = x["plan"] - x["plan"].mean()
         x["mean_plan"] = x["mean_plan"] - x["mean_plan"].mean()
         d = move(self.nets, self.prep, [x])[0]
-        push = np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None]
+        push = np.array([self.class_mean.get(int(c), 0.0) for c in x["lab"]], np.float32)[:, None] * np.ones((1, d.shape[1]), np.float32)
         rest = d - push
-        level = rest.mean(1, keepdims=True)
-        d = self.strength * (rest - (1 - self.height) * level) + (1 - self.tone_shift) * push
+        level = rest.mean(1, keepdims=True) * np.ones((1, d.shape[1]), np.float32)
+        return {"shape": rest - level, "level": level, "push": push}
+
+    def __call__(self, tts, ts, text: dict, feeds: dict, speaker: str, style: str) -> np.ndarray:
+        p = self.parts(tts, ts, text, feeds, speaker, style)
+        d = self.strength * (p["shape"] + self.height * p["level"]) + (1 - self.tone_shift) * p["push"]
         return (d - d.mean()) / ST_PER_UNIT
 
 

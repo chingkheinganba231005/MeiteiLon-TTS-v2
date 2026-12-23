@@ -894,3 +894,75 @@ typical prompts, 16 steps, the 40 sentences:
   also speaks much faster than the speaker (female sentences 0.81 of the recordings' length). The 300 test sentences have
   no emotional styles (book, conversation, news and Wikipedia only).
 * The per-voice setting was chosen on these 40 sentences; the 300 test sentences check it on new ones.
+
+## 24. Changing the pitch of finished speech instead of the plan
+
+v1's decoder blurs a correction made in its pitch plan (section 18). Praat's overlap-add changes the pitch of finished
+speech exactly. `meiteilon2/tone/pitch_edit.py` has the tool (`edit_pitch`) and `PitchPlan`, which works out the change from
+v1's plan without running the decoder again: part of the way toward the average of 16 other draws of the plan, plus the
+corrector's change split into its shape, whole-syllable and tone-push parts. `V1TTS.pitch_editor` applies it after the
+vocoder (`v1_onnx --pitch_edit`). In v1's own sound, on the 40 dev sentences:
+
+| | melody match | pitch error, cents | pitch movement | syllable heights | naturalness | clarity |
+|---|---|---|---|---|---|---|
+| recordings | | | 3.58 | | 3.79 | 3.24 |
+| v1, no correction | 0.689 | 248 | 3.00 | 0.562 | 3.39 | 3.28 |
+| correction through the plan (in use) | 0.703 | 254 | 3.43 | 0.578 | 3.40 | 3.26 |
+| overlap-add, no change | 0.700 | 242 | 2.98 | | | |
+| overlap-add: half the correction, half-way to the average draw | **0.719** | **235** | 3.10 | **0.590** | 3.22 | 3.19 |
+
+* Every melody line improves, but the processing costs naturalness (3.39 to 3.22) and clarity.
+* Part of the gain is the resynthesis alone. With no change at all, the melody match rises from 0.689 to 0.700, almost all
+  of it in 5 clips (4 male) where the pitch tracker misreads v1's voice.
+
+After OmniVoice's rebuild (trial 4; female all frames, male voiced frames):
+
+| | melody match, female / male | pitch error | pitch movement | naturalness | clarity |
+|---|---|---|---|---|---|
+| from the plan correction (in use) | 0.724 / 0.680 | 251 | 3.41 | 3.93 | 3.28 |
+| from the overlap-add speech above | 0.707 / 0.672 | 243 | 3.10 | 3.93 | 3.26 |
+| the finished voice through overlap-add, no change | | 251 | 3.36 | 3.82 | 3.24 |
+
+* **The rebuild takes the naturalness cost away, and most of the melody gain with it.** OmniVoice hears v1's original speech
+  under the moved pitch (loudness and voice quality still follow the old melody) and partly puts the old melody back:
+  0.733 to 0.707 for the female voice, against 0.733 to 0.724 when the change comes out of v1's decoder.
+* **Changing the finished voice instead costs 0.11 in naturalness** (3.93 to 3.82) even with no change at all.
+* So the melody has to come out of v1's decoder already right. The new voice does not use overlap-add; the tool stays in
+  the repo.
+
+**What a better melody could reach.** If each reading is the speaker's usual melody plus chance, a model of the usual melody
+comes closer to one reading than a second reading does: up to the square root of the re-reading match (section 10), about
+0.86 for both voices together (female 0.93, male 0.74), against 0.70 now. The female voice has the most room.
+
+**Each voice moves its pitch differently.** On the 300 test sentences the female speaker's pitch moves 3.00 semitones and
+the male's 3.82; v1 makes 2.73 and 3.21, and the earlier new voice (section 16) 3.22 and 3.80. Its female voice moved too much,
+which is part of why its pitch error was larger (218 cents against v1's 200 for the female sentences, 293 against 273 for the
+male ones).
+
+## 25. Each voice against its own speaker; how much more data would help the melody
+
+**The gate now compares each voice with its own speaker** on the lines where closest to the recordings is best (pitch
+movement, tone gap, tone AUC, speaking rate), then averages the two gaps. Before, a system too lively for one voice and too
+flat for the other looked right on average. On the 40 dev sentences, pitch movement in semitones:
+
+| | female (speaker 3.08) | male (speaker 4.09) | old gap, both voices together | gap, each voice to its speaker |
+|---|---|---|---|---|
+| v1 | 2.71 | 3.24 | 0.61 | 0.61 |
+| OmniVoice, same prompts | 3.53 | 3.58 | **0.03** | 0.48 |
+| new voice (section 23) | 3.04 | 3.77 | 0.18 | **0.18** |
+
+The new voice against OmniVoice on this line: ahead, not sure (+0.30); against v1: better. No other verdict changes.
+
+**More training sentences for the melody corrector.** 5-fold, one network per fold, on the plan v1 speaks from (its
+match with the recordings, per sentence):
+
+| training sentences | both | female | male |
+|---|---|---|---|
+| none (v1's plan) | 0.611 | 0.640 | 0.582 |
+| a quarter (430) | 0.640 | 0.668 | 0.611 |
+| half (860) | 0.648 | 0.677 | 0.619 |
+| all (1,720) | 0.654 | 0.683 | 0.624 |
+
+Each doubling adds about 0.007. Ten times as many sentences would add about 0.02 to the plan, and less to the speech
+(v1's decoder realizes 0.014 of the current 0.043). Rasa's training split is ten times larger, but v1 learned from it, so its
+plans there are closer to the recordings than on new text and the corrector would learn too small a change.

@@ -246,7 +246,7 @@ def compare(results: dict, a: str, b: str, n_boot: int = 2000, seed: int = 0) ->
 # -- the release gate: is B better than A at everything? ---------------------------------------
 HIGHER = ("utmos", "utmos_p10", "dnsmos_ovrl", "f0_corr", "syl_height_corr")
 LOWER = ("cer", "wer", "cer_stt", "wer_stt", "bad_clips", "f0_rmse_cents", "syl_contour_rmse_st", "position_error")
-CLOSER = ("tone_auc", "tone_gap_st", "f0_sd_st", "dur_ratio")  # better = closer to the recordings
+CLOSER = ("tone_auc", "tone_gap_st", "f0_sd_st", "dur_ratio")  # better = closer to the recordings, each voice to its speaker
 
 
 def _position_data(items: list[dict], ref_rows: list[dict], rows: list[dict]) -> dict:
@@ -298,19 +298,33 @@ def gate(results: dict, a: str, b: str, items: list[dict], ref_system: str = "re
         ref = [rr[i] for i in pick if i in rr]
         sa = summarize([ra[i] for i in pick], ref or None)
         sb = summarize([rb[i] for i in pick], ref or None)
-        sr = summarize(ref, ref) if ref else {}
         sa["position_error"] = _position_error(pos_a, pick)
         sb["position_error"] = _position_error(pos_b, pick)
-        if "dur_ratio" in sa:
-            sr["dur_ratio"] = 1.0
         out = {}
         for m in HIGHER:
             out[m] = sb.get(m, np.nan) - sa.get(m, np.nan)
         for m in LOWER:
             out[m] = sa.get(m, np.nan) - sb.get(m, np.nan)  # positive = B better
-        for m in CLOSER:
-            if m in sr:
-                out[m] = abs(sa.get(m, np.nan) - sr[m]) - abs(sb.get(m, np.nan) - sr[m])
+        # each voice against its own speaker, then the mean gap: otherwise a system that is off in opposite directions for
+        # the two voices (one too lively, one too flat) looks right on the average
+        groups: dict = {}
+        for i in pick:
+            groups.setdefault((rr.get(i) or ra[i]).get("speaker"), []).append(i)
+        gaps: dict = {m: ([], []) for m in CLOSER}
+        for g in groups.values():
+            ref_g = [rr[i] for i in g if i in rr]
+            if not ref_g:
+                continue
+            ga, gb, gr = summarize([ra[i] for i in g]), summarize([rb[i] for i in g]), summarize(ref_g)
+            if "dur_ratio" in ga:
+                gr["dur_ratio"] = 1.0
+            for m in CLOSER:
+                if m in gr and gr[m] == gr[m]:
+                    gaps[m][0].append(abs(ga.get(m, np.nan) - gr[m]))
+                    gaps[m][1].append(abs(gb.get(m, np.nan) - gr[m]))
+        for m, (xa, xb) in gaps.items():
+            if xa:
+                out[m] = float(np.mean(xa) - np.mean(xb))
         return out
 
     point = lines(ids)
@@ -332,7 +346,8 @@ def gate(results: dict, a: str, b: str, items: list[dict], ref_system: str = "re
 
 def gate_table(res: dict, a: str, b: str) -> str:
     lines = [f"{b} against {a}, {res['n']} sentences. Advantage > 0 means {b} is better "
-             "(for tone gap, tone AUC, pitch movement and speaking rate: closer to the recordings).", "",
+             "(for tone gap, tone AUC, pitch movement and speaking rate: closer to the recordings, each voice to its own "
+             "speaker).", "",
              "| line | advantage | 95 % interval | verdict |", "|---|---|---|---|"]
     for m, x in res["lines"].items():
         lines.append(f"| {m} | {x['advantage']:+.4f} | {x['ci95'][0]:+.4f} to {x['ci95'][1]:+.4f} | {x['verdict']} |")

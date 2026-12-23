@@ -62,6 +62,19 @@ def test_gate_passes_only_when_better_everywhere():
     assert not g["pass"] and g["lines"]["cer"]["verdict"] == "worse" and g["lines"]["utmos"]["verdict"] == "better"
 
 
+def test_gate_compares_each_voice_with_its_own_speaker():
+    """Too lively for one voice and too flat for the other is not right on average."""
+    from meiteilon2.eval.scorecard import gate
+    items = [{"id": f"s{i}", "text": "ꯃꯤꯌꯥꯝ"} for i in range(12)]
+
+    def rows(f_sd, m_sd):
+        return [{**r, "speaker": "FM"[i % 2], "tone": {"f0_sd_st": (f_sd, m_sd)[i % 2] + 0.01 * i}}
+                for i, r in enumerate(_rows(6, 3.4))]
+    res = {"recordings": {"rows": rows(3.0, 4.0)}, "opposite": {"rows": rows(3.5, 3.5)}, "close": {"rows": rows(3.2, 3.8)}}
+    g = gate(res, "opposite", "close", items, n_boot=200)
+    assert abs(g["lines"]["f0_sd_st"]["advantage"] - 0.3) < 1e-6 and g["lines"]["f0_sd_st"]["verdict"] == "better"
+
+
 def test_word_tilt_finds_the_direction_inside_words():
     from meiteilon2.eval.tone import FEATURE_NAMES, syllable_positions, word_tilt
     items = [{"id": str(i), "text": "ꯃꯅꯤꯄꯨꯔ ꯃꯅꯤꯄꯨꯔ ꯃꯅꯤꯄꯨꯔ ꯫"} for i in range(4)]
