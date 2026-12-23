@@ -1109,3 +1109,60 @@ same seeds, the 40 dev sentences (female / male):
 
 At 0.95 the female voice is ahead of v1 on all three lines. The male voice keeps more of its range (closer to the speaker
 than v1) at a cost in pitch error that is about the size of v1's draw-to-draw noise. 0.95 is used for the 300 test sentences.
+
+## 29. The melody's slow part and its syllables
+
+The tone features measure each syllable against its phrase's straight line through the syllable means (`tone.features`).
+Splitting the pitch of each voice at the syllable level into that line and the syllables' heights around it, on the 300
+test sentences in v1's own sound (same seeds; speaker's width in brackets):
+
+| | phrase line width (st) | phrase line match | syllable height width | syllable height match |
+|---|---|---|---|---|
+| v1, female | 1.56 (1.61) | 0.914 | 1.80 (2.01) | 0.590 |
+| with the correction, female | 2.01 (1.61) | 0.915 | 1.96 (2.01) | 0.592 |
+| v1, male | 1.43 (1.56) | 0.756 | 2.60 (3.10) | 0.588 |
+| with the correction, male | 1.92 (1.56) | 0.787 | 2.90 (3.09) | 0.593 |
+
+* **The phrase line is easy, the syllables are hard.** Both systems follow the speaker's phrase line closely and the
+  syllable heights only at 0.59. The correction widens the syllables to almost the speaker's width but does not place them
+  better.
+* **The correction makes the phrase line 25 to 35 % wider than v1's** without following it better: v1's decoder already
+  draws a line of about the right width from its own plan, and the correction adds more (the "spent twice" of section 14).
+  On the 40 dev sentences, where the speakers' lines are of another width, it is 17 % (female) and 7 % (male) too wide.
+* **Narrowing only the phrase line does not help.** `V1TTS.plan_trend` (`--plan_trend`) scales it and leaves the syllables
+  and the tone lines alone. At 0.85 on top of the 0.95 range, dev sentences, v1's sound: pitch error 201.0 to 199.8 cents
+  (female) and 298.4 to 299.0 (male), melody match 0.732 to 0.727 and 0.664 to 0.656. The phrase line is the part that
+  matches best, so taking width from it lowers the match about as much as it lowers the error. Not used.
+
+The other lines at this stage, 300 sentences (recordings / v1 / with the correction):
+
+| | female | male |
+|---|---|---|
+| pitch movement (st) | 3.00 / 2.73 / 3.15 | 3.82 / 3.21 / 3.75 |
+| tone gap (st) | 1.69 / 1.61 / **1.67** | 2.37 / **2.37** / 2.64 |
+| tone AUC | 0.736 / 0.744 / **0.734** | 0.720 / 0.744 / **0.741** |
+| syllable contour error (st) | – / **2.31** / 2.37 | – / **3.25** / 3.33 |
+| syllable height match | – / 0.590 / **0.592** | – / 0.587 / **0.592** |
+
+The male tone gap overshoots on these sentences (on the dev sentences it was 1.6 % short), and the contour error follows the
+wider syllables at the same match.
+
+## 30. Guidance toward the text and toward the speaker separately
+
+OmniVoice guides each step by the difference between its prediction with the text and speaker prompt and without either.
+`rebuild.py --text_guidance T --prompt_guidance P` adds a third row with the text but without the prompt (a condition
+OmniVoice was trained with) and guides toward each separately; equal weights give the usual guidance (checked to 1e-5).
+Lower guidance sounded more natural but made more recognizer errors (section 26). The 40 dev sentences, all with
+`--fix_spots -2` (section 27), female / male:
+
+| | UTMOS | lowest tenth | errors, recognizer / STT | clarity | melody match | pitch error |
+|---|---|---|---|---|---|---|
+| OmniVoice | 4.10 / 3.95 | 3.68 | 72 / 72 | 3.276 | 0.486 / 0.550 | 329 |
+| guidance 2 | 3.97 / 3.96 | 3.70 | 71 / 74 | 3.256 | 0.701 / 0.653 | 257 |
+| guidance 0.5 | 4.00 / 4.10 | 3.82 | 71 / 84 | 3.258 | 0.695 / 0.658 | 260 |
+| **text 2, speaker 0.5** | 4.01 / 4.02 | **3.73** | **67** / 76 | 3.262 | **0.716** / **0.665** | 254 |
+| v1 | 3.43 / 3.39 | 2.87 | 109 / 109 | 3.262 | 0.711 / 0.659 | 245 |
+
+Strong guidance toward the text and weak guidance toward the speaker keep the pronunciation of guidance 2 (fewest recognizer
+errors of all) and most of the naturalness of guidance 0.5. Its one clip under 3.0 is a surprised reading whose recording
+scores 2.83 itself (OmniVoice reads it flat: 3.92). This setting goes to the 300 test sentences.

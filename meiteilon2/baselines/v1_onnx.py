@@ -60,6 +60,28 @@ def split_sentences(norm: NormalizedText, max_words: int = MAX_WORDS) -> list[tu
     return out
 
 
+def phrase_line(contour: np.ndarray, ts, dur: np.ndarray) -> np.ndarray:
+    """Each syllable's value on its phrase's straight line through the syllable means of `contour` [n, P], against
+    time (token durations `dur`), minus the line's mean over the sentence: the part of the melody that the tone
+    features (tone.features.contour_features) take out before they measure heights and shapes."""
+    n = len(contour)
+    syl = ts.syl_idx[:len(dur)]
+    end = np.cumsum(dur)
+    start = end - dur
+    centre = np.array([(start[syl == i].min() + end[syl == i].max()) / 2 if (syl == i).any() else 0.0 for i in range(n)])
+    phrase = np.cumsum([0] + [int(x.phrase_final) for x in ts.syllables[:n - 1]])
+    mean = contour.mean(1).astype(np.float64)
+    line = np.zeros(n)
+    for p in np.unique(phrase):
+        sel = phrase == p
+        if sel.sum() >= 3 and np.ptp(centre[sel]) > 1e-3:
+            a, b = np.polyfit(centre[sel], mean[sel], 1)
+            line[sel] = a * centre[sel] + b
+        else:
+            line[sel] = mean[sel].mean()
+    return line - line.mean()
+
+
 class V1TTS:
     # Optional: TokenSequence -> per-syllable tone classes (-1 = the model's own choice). Used only with a
     # prosody graph that has a `tones_in` input.
@@ -71,6 +93,9 @@ class V1TTS:
     # Scale the (corrected) pitch plan around its mean (1 = as is). With imperfect correlation a slightly narrower plan
     # lands closer to the speaker's pitch (FINDINGS section 28). Needs a prosody graph with a `contours_add` input.
     plan_range = 1.0
+    # Scale only the phrase line of the plan (each phrase's straight line through its syllable means: the slow part the tone
+    # features take out) around its mean; the syllables' heights and shapes around the line stay (FINDINGS section 29).
+    plan_trend = 1.0
     # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
     # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
     # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
@@ -138,9 +163,13 @@ class V1TTS:
             if self.melody_source is not None and ts.n_syllables:
                 add = self.melody_source(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty])
                 pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
-            if self.plan_range != 1.0 and ts.n_syllables:
+            if (self.plan_range != 1.0 or self.plan_trend != 1.0) and ts.n_syllables:
                 c = self._run("prosody", pfeeds)["contours"].reshape(S, P)
-                pfeeds["contours_add"] = (pfeeds["contours_add"] + (self.plan_range - 1) * (c - c.mean())[None]).astype(np.float32)
+                change = (self.plan_range - 1) * (c - c.mean())
+                if self.plan_trend != 1.0:
+                    n = ts.n_syllables
+                    change[:n] += self.plan_range * (self.plan_trend - 1) * phrase_line(c[:n], ts, dur)[:, None]
+                pfeeds["contours_add"] = (pfeeds["contours_add"] + change[None]).astype(np.float32)
         shift = None
         if self.pitch_editor is not None and ts.n_syllables:
             if "contours_add" not in pfeeds:
@@ -214,6 +243,7 @@ def main() -> None:
     ap.add_argument("--pitch_expand", type=float, default=1.0, help="scale the pitch around each clip's mean, after the change")
     ap.add_argument("--plan_range", type=float, default=1.0, help="scale the pitch plan around its mean (needs a --source from "
                     "v1_graph); 0.95 with --melody is the TTS v2 setting")
+    ap.add_argument("--plan_trend", type=float, default=1.0, help="scale only the plan's phrase line (needs a --source from v1_graph)")
     a = ap.parse_args()
     items = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = items[: a.max] if a.max else items
@@ -232,9 +262,9 @@ def main() -> None:
         else:
             tts.melody_source = corrector
     tts.pitch_expand = a.pitch_expand
-    if a.plan_range != 1.0 and not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
-        ap.error("--plan_range needs a --source made by meiteilon2.baselines.v1_graph")
-    tts.plan_range = a.plan_range
+    if (a.plan_range != 1.0 or a.plan_trend != 1.0) and not any(i.name == "contours_add" for i in tts.sess["prosody"].get_inputs()):
+        ap.error("--plan_range and --plan_trend need a --source made by meiteilon2.baselines.v1_graph")
+    tts.plan_range, tts.plan_trend = a.plan_range, a.plan_trend
     styles = {s.upper() for s in tts.meta["styles"]}
     for k, it in enumerate(items):
         path = out / f"{it['id']}.wav"
