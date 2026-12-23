@@ -999,15 +999,35 @@ current one (guidance 2.0, step schedule shift 0.1, 16 steps), naturalness (UTMO
 
 | setting | naturalness | difference (95 % interval) | clarity |
 |---|---|---|---|
-| current | 3.91 | | 3.30 |
-| guidance 1.0 | 3.98 | +0.07 (+0.03 to +0.12) | 3.30 |
+| current: guidance 2.0 | 3.91 | | 3.30 |
 | guidance 1.5 | 3.99 | +0.08 (+0.03 to +0.13) | 3.27 |
-| step schedule shift 0.5 | **4.01** | +0.10 (+0.03 to +0.20) | 3.29 |
+| guidance 1.0 | 3.98 | +0.07 (+0.03 to +0.12) | 3.30 |
+| guidance 0.5 | **4.05** | **+0.14 (+0.09 to +0.19)** | 3.31 |
+| guidance 0.25 | **4.05** | +0.14 (+0.08 to +0.21) | 3.30 |
+| no guidance | 4.02 | +0.12 (+0.06 to +0.17) | 3.32 |
+| step schedule shift 0.5 | 4.01 | +0.10 (+0.03 to +0.20) | 3.29 |
+| step schedule shift 1.0 (even) | 3.92 | +0.01 (-0.07 to +0.08) | 3.31 |
+| shift 0.5 with guidance 1.5 / 1.0 / 0.5 | 4.02 / 3.98 / 4.01 | +0.12 / +0.07 / +0.10 | 3.29 to 3.31 |
 | 32 steps | 3.94 | +0.04 (-0.03 to +0.09) | 3.29 |
 | fill order without randomness | 3.93 | +0.03 (-0.06 to +0.11) | 3.30 |
 | codes drawn at temperature 0.5 | 3.86 | -0.04 (-0.13 to +0.03) | 3.28 |
 | OmniVoice on its own | 4.10 | | 3.30 |
 
-OmniVoice's default shift (0.1) fills few codes in the early steps and most in the last ones, which suits making speech
-from nothing. In the rebuild the first codebook is already there, and filling more evenly sounds more natural. The
-combinations, and whether they keep the other lines, are tested next.
+* **Less guidance sounds more natural.** Guidance pushes each code toward what the text and prompt predict, against what
+  the model would pick from the speech alone. In the rebuild the first codebook already fixes what is said, so the push
+  mostly costs smoothness. Section 20 found the same from the other side (guidance 3 was less natural than 2).
+* The schedule shift helps on its own but adds nothing to low guidance.
+* With no guidance the pass without text and prompt is skipped, so the rebuild takes half the time.
+
+**Guidance 0.5 on all 40 dev sentences** (female all frames kept, male voiced frames, as in section 23):
+
+| | naturalness | clarity | char. errors / (STT) | melody match | pitch error | likeness |
+|---|---|---|---|---|---|---|
+| OmniVoice, same prompts | 4.10 / 3.95 | 3.30 / 3.25 | 3.3 / 3.0 %, 3.2 / 3.5 % | 0.486 / 0.550 | 318 / 341 | 0.793 |
+| new voice, guidance 2.0 | 3.91 / 3.95 | 3.30 / 3.26 | 2.9 / 3.7 %, 4.1 / 3.6 % | 0.724 / 0.680 | 211 / 291 | 0.793 |
+| new voice, guidance 0.5 | **4.05 / 4.10** | 3.31 / 3.23 | 3.8 / 4.3 %, 4.1 / 4.3 % | **0.733** / 0.635 | **202** / 323 | **0.798** |
+
+(female / male; characters: female IndicConformer / STT, then male.) Overall the new voice is now ahead of OmniVoice on
+naturalness (4.07 against 4.02, not sure), and likeness rises. But both recognizers make more errors (STT 3.6 to 4.3 %,
+surely worse), and the male voice, where OmniVoice makes the unvoiced frames, loses melody (0.680 to 0.635). The female
+voice keeps all of v1's first codebook, and its melody even improves.
