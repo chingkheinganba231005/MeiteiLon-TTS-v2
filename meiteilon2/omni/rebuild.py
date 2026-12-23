@@ -9,7 +9,9 @@ OmniVoice fills in the others while reading the text and hearing a real recordin
 
 REFS_DIR/refs.json has a prompt per speaker ("F", "M"); a key such as "F_CONV" gives that speaker's sentences of that style
 their own prompt. V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
-longer than half a second are cut). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
+longer than half a second are cut, 0.1 s of silence is kept at each edge, and OmniVoice pads another 0.1 s on each side;
+`--pad 0` leaves the edges as short as the recordings', but naturalness, clarity and melody match then score lower,
+FINDINGS section 22). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
 keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them.
 """
 from __future__ import annotations
@@ -107,6 +109,7 @@ def main() -> None:
     ap.add_argument("--style_labels", action="store_true")
     ap.add_argument("--bf16", action="store_true", help="half precision, about twice as fast on a CPU with AMX")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -126,7 +129,7 @@ def main() -> None:
     source = {p.stem: p for p in sorted(a.v1_dir.iterdir()) if p.suffix in (".wav", ".mp3", ".flac")}
     todo = [it for it in items if it["id"] in source and not (a.out / f"{it['id']}.wav").exists()
             and (not a.ids or it["id"] in set(a.ids))]
-    cfg = OmniVoiceGenerationConfig(num_step=a.num_step, guidance_scale=a.guidance)
+    cfg = OmniVoiceGenerationConfig(num_step=a.num_step, guidance_scale=a.guidance, pad_duration=a.pad)
     sr, hop = model.sampling_rate, model.audio_tokenizer.config.hop_length
 
     def rebuild(part: list[dict]) -> None:

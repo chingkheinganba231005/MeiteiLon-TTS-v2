@@ -849,3 +849,19 @@ same prompts, 16 steps:
 * It is the first time the syllable contours beat v1's (2.94 against 3.00).
 
 So practising the rebuild task helps where the loss cannot see it. Section 22 checks whether more training helps more.
+
+## 22. More training on the same speech, and the silence at the edges
+
+**Trial 5: 280 more steps.** Trial 4 trained for another 280 steps on the same 4.1 hours (560 in all, a new cosine
+schedule, [configs/omni/train_cpu_trial5.json](../configs/omni/train_cpu_trial5.json)). The held-out loss barely moves
+(rebuild task 3.205 to 3.202, OmniVoice's own task 4.010 to 4.007), and on the 40 sentences it is not better: no line differs
+surely, it is behind on 10 of 17 lines (likeness 0.787 to 0.777, syllable height match 0.595 to 0.566, contour error 2.94 to
+3.01) and ahead on 7. On this much speech the model has learned what it can; trial 4 stays. Whether all of Rasa's 45.9 hours
+would help more is not shown by anything so far.
+
+**The silence at the edges.** OmniVoice keeps 0.1 s of silence at each end of a clip and then pads another 0.1 s, so the
+rebuilt clips start and end with about 0.18 s of silence, where the recordings and v1 have 0.08 to 0.10 s. This is the whole
+reason the new voice runs 2 % longer than the recordings: without the padding its length is v1's to within 0.1 %. But with
+the edges as short as the recordings', trial 4's clips score surely lower on naturalness (-0.02), clarity (-0.03), melody
+match (-0.007) and pitch error (+2.8 cents), and only the length line improves (1.02 to 0.99, not surely). The judges like a
+little silence around speech, so the padding stays (`rebuild.py --pad`, default 0.1 s, as in OmniVoice).
