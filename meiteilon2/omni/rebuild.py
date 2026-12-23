@@ -69,9 +69,11 @@ def guided(c_logits, u_logits, weights, mask_id: int):
     return lp.argmax(-1), lp.max(-1)[0]
 
 
-def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None):
+def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
+         step_guidance: list[float] | None = None):
     """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
-    layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale."""
+    layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
+    step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale."""
     import torch
     from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
     mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
@@ -89,10 +91,18 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
     tokens = start.clone()
     layer = torch.arange(n_books).view(-1, 1)
     times = _get_time_steps(t_start=0.0, t_end=1.0, num_step=cfg.num_step, t_shift=cfg.t_shift).tolist()
-    for n in step_sizes(int((tokens == mask_id).sum()), times):
+    for k, n in enumerate(step_sizes(int((tokens == mask_id).sum()), times)):
         if n <= 0:
             continue
-        if layer_guidance is not None:
+        if step_guidance is not None:
+            g = step_guidance[k]
+            if g == 0:
+                logits = model(input_ids=batch[:1], audio_mask=audio_mask[:1], attention_mask=attention[:1]).logits.float()
+                pred, score = guided(logits[:, :, total - frames:], logits[:, :, total - frames:], [0.0] * n_books, mask_id)
+            else:
+                logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
+                pred, score = guided(logits[:1, :, total - frames:], logits[1:, :, :frames], [g] * n_books, mask_id)
+        elif layer_guidance is not None:
             logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
             pred, score = guided(logits[:1, :, total - frames:], logits[1:, :, :frames], layer_guidance, mask_id)
         elif cfg.guidance_scale == 0:  # no guidance: the pass without text and prompt is not needed
@@ -151,6 +161,7 @@ def main() -> None:
     ap.add_argument("--position_temperature", type=float, default=5.0, help="randomness in which codes are filled first")
     ap.add_argument("--class_temperature", type=float, default=0.0, help="0: always the likeliest code")
     ap.add_argument("--layer_guidance", help="a guidance weight per codebook, e.g. 2,2,2,2,0.5,0.5,0.5,0.5 (overrides --guidance)")
+    ap.add_argument("--step_guidance", help="a guidance weight per step, e.g. 2,2,2,2,2,2,2,2,0.5,... (overrides --guidance)")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -177,6 +188,11 @@ def main() -> None:
     layer_w = [float(v) for v in a.layer_guidance.split(",")] if a.layer_guidance else None
     if layer_w is not None and len(layer_w) != model.config.num_audio_codebook:
         ap.error(f"--layer_guidance needs {model.config.num_audio_codebook} weights")
+    step_w = [float(v) for v in a.step_guidance.split(",")] if a.step_guidance else None
+    if step_w is not None and (len(step_w) != a.num_step or layer_w is not None):
+        ap.error(f"--step_guidance needs {a.num_step} weights, and goes without --layer_guidance")
+    if (step_w or layer_w) and a.class_temperature > 0:
+        ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
 
     def rebuild(part: list[dict]) -> None:
         for it in part:
@@ -200,7 +216,7 @@ def main() -> None:
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
                     label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
                 with half:
-                    tokens = fill(model, inputs, codes, cfg, layer_w)
+                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w)
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
             path = a.out / f"{it['id']}.wav"
             tmp = path.with_name(path.stem + ".part.wav")

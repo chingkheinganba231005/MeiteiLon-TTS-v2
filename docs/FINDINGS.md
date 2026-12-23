@@ -1031,3 +1031,21 @@ current one (guidance 2.0, step schedule shift 0.1, 16 steps), naturalness (UTMO
 naturalness (4.07 against 4.02, not sure), and likeness rises. But both recognizers make more errors (STT 3.6 to 4.3 %,
 surely worse), and the male voice, where OmniVoice makes the unvoiced frames, loses melody (0.680 to 0.635). The female
 voice keeps all of v1's first codebook, and its melody even improves.
+
+**Guidance per codebook** (`--layer_guidance`, one weight per codebook), all 40 dev sentences:
+
+| guidance, codebooks 0–3 / 4–7 | naturalness, female / male | character errors, IndicConformer / STT | melody match, female / male |
+|---|---|---|---|
+| 2 / 2 (current) | 3.91 / 3.95 | 76 / 80 | 0.724 / 0.680 |
+| 2 / 0.5 | 3.97 / 3.96 | 80 / 81 | 0.716 / 0.644 |
+| 0.5 / 2 | 3.92 / 4.04 | 82 / 91 | 0.722 / 0.650 |
+| 0.5 / 0.5 | **4.05 / 4.10** | 87 / 94 | **0.733** / 0.635 |
+| OmniVoice, same prompts | 4.10 / 3.95 | **72 / 72** | 0.486 / 0.550 |
+
+* The extra errors come from low guidance in the lower codebooks; the female naturalness gain needs low guidance in all
+  of them. No split keeps both.
+* The male melody loss is one or two frames per short sentence where the pitch jumps up an octave (for example
+  ALEXA_00016: pitch error 228 to 436 cents), at frames where v1's speech is unvoiced and OmniVoice makes the code.
+* Even at guidance 2 the new voice makes more errors than OmniVoice (76 / 80 against 72 / 72). Most are inherited
+  from v1's speech: v1 makes about 90 on its own, and where v1 says a word wrongly the rebuild keeps it (for example
+  HAPPY_00201, "ꯃꯃꯤꯔꯣꯏ ꯑꯃ" heard as "ꯃꯃꯤꯔꯣꯛ ꯌꯥꯝ": 6 errors against OmniVoice's 1).
