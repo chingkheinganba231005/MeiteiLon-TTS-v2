@@ -871,7 +871,7 @@ little silence around speech, so the padding stays (`rebuild.py --pad`, default 
 The combined voice keeps v1's first layer of audio codes at every frame (section 13). The melody lives only in the voiced
 frames (vowels and voiced consonants); the unvoiced ones (other consonants, pauses) carry none. With `rebuild.py
 --voiced_dir`, v1's codes are kept only at the frames that Praat finds voiced in v1's speech (63 % of the frames on the 40
-sentences, `voicing` masks made with the scorecard's pitch tracker), and OmniVoice makes the rest. Trial 4's model, the
+sentences; `python -m meiteilon2.omni.voicing`, the scorecard's pitch tracker), and OmniVoice makes the rest. Trial 4's model, the
 typical prompts, 16 steps, the 40 sentences:
 
 | | v1 | OmniVoice, same prompts | all frames | voiced frames | voiced, widened by one frame |
