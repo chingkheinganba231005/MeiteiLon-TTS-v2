@@ -786,3 +786,66 @@ All rows below are v1 with the correction (tone push 0.65 taken out unless state
 * Calmer pitch draws are a little better on four lines; no randomness at all is not better than 0.4. Most of the remaining
   pitch error is not the draw but the model.
 * Every pitch-error difference in this table is inside the noise above.
+
+## 20. Trying to make the new voice more like its speaker
+
+The new voice is less like the real speaker than v1 (0.78 against 0.83 on the 40 sentences). The speaker's own recordings
+of the same sentences score 0.82: v1 sounds more like the speaker's average voice than the speaker does in any one clip.
+All rows below are rebuilt from the same v1 speech (with the tone fix) by the original OmniVoice in 16 steps, unless stated:
+
+| | likeness | worst 1.2 s | naturalness | clarity | pitch error | pitch movement |
+|---|---|---|---|---|---|---|
+| recordings | 0.819 | 0.525 | 3.79 | 3.24 | | 3.58 |
+| v1 | **0.826** | **0.570** | 3.41 | 3.26 | **245** | 2.97 |
+| OmniVoice on its own, same prompts | 0.793 | 0.553 | **4.02** | **3.28** | 329 | 3.56 |
+| typical prompts | 0.780 | 0.491 | 3.93 | 3.23 | 246 | 3.38 |
+| guidance 3 instead of 2 | 0.781 | 0.489 | 3.86 | 3.23 | 257 | 3.38 |
+| the clips most like each speaker | 0.781 | 0.474 | 3.92 | 3.25 | 252 | 3.45 |
+| two typical clips joined (14 to 16 s) | 0.792 | 0.493 | 3.88 | 3.26 | 254 | 3.53 |
+| a conversation prompt for conversation sentences, 32 steps | 0.785 | 0.501 | 3.94 | 3.27 | 248 | 3.28 |
+
+* Stronger guidance and prompts that match the speaker better do not help. Two joined clips help a little (+0.012), but
+  naturalness and pitch error get surely worse.
+* The gap comes from a few clips where the voice drifts for a moment: 5 to 7 of the 40 clips have a 1.2 s stretch below
+  0.4, against one for v1 and one for OmniVoice. It is the same in short and long sentences.
+* So the prompt is not the limit; the model's filling-in is. Section 21 trains it on that task.
+
+## 21. Training OmniVoice on the rebuild task (CPU trial 4)
+
+In the rebuild, OmniVoice sees all of v1's first codebook and fills in the other seven. In its own training that case
+almost never comes up: each token is hidden at random. `train.py --fill_ratio 0.5` turns half of the training samples into
+exactly that task (after the prompt the first codebook stays visible, a share of the other seven is hidden). Trial 4 is
+trial 2 with that change: the same 4.1 hours of Rasa, 280 steps, learning rate 2e-5, bf16
+([configs/omni/train_cpu_trial4.json](../configs/omni/train_cpu_trial4.json)), 68 minutes.
+
+Held-out loss on 30 unseen clips, same masks (`dev_loss.py --fill` for the rebuild task):
+
+| | original | trial 2 | trial 4 |
+|---|---|---|---|
+| rebuild task (mean of 30/60/90 % hidden) | 3.325 | 3.205 | 3.205 |
+| OmniVoice's own task | 4.152 | 3.994 | 4.010 |
+
+The loss does not separate trial 4 from trial 2, but the speech does. The 40 sentences rebuilt from the same v1 speech,
+same prompts, 16 steps:
+
+| | v1 | OmniVoice, same prompts | original model | trial 2 | trial 4 |
+|---|---|---|---|---|---|
+| character errors / (STT) | 4.9 / 4.9 % | 3.3 / 3.3 % | 4.1 / 3.7 % | 3.7 / 4.1 % | 3.3 / 3.8 % |
+| naturalness / worst tenth | 3.41 / 2.87 | **4.02** / 3.68 | 3.93 / 3.61 | 3.95 / 3.55 | 3.94 / **3.71** |
+| clarity | 3.26 | **3.28** | 3.23 | 3.24 | 3.24 |
+| melody match | 0.685 | 0.518 | **0.708** | 0.690 | 0.704 |
+| pitch error, cents | **245** | 329 | 246 | 254 | 248 |
+| syllable height match | 0.555 | 0.376 | 0.574 | 0.578 | **0.595** |
+| syllable contour error, st | 3.00 | 3.65 | 3.04 | 3.05 | **2.94** |
+| pitch movement (recordings 3.58) | 2.97 | **3.56** | 3.38 | 3.33 | 3.34 |
+| likeness | **0.826** | 0.793 | 0.780 | 0.780 | 0.787 |
+
+* **Against trial 2:** surely better on melody match, ahead on 11 more lines (contour error -0.11 st, pitch error -5 cents),
+  behind on 5, none of them surely.
+* **Against v1:** surely better on 8 lines, surely worse on none; behind on clarity, pitch error, position, tone gap and
+  length, none surely.
+* **Against OmniVoice with the same prompts:** surely better on four melody lines and on length; behind on naturalness,
+  clarity, the four error rates, bad clips, position and pitch movement, none surely.
+* It is the first time the syllable contours beat v1's (2.94 against 3.00).
+
+So practising the rebuild task helps where the loss cannot see it. Section 22 checks whether more training helps more.

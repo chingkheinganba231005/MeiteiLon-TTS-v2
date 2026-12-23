@@ -11,6 +11,9 @@ cross-entropy on the masked tokens).
 --labels scores the same clips and masks again with the style removed ("female"), with another
 style ("female, angry" for a conversation) or with the other voice: a model that uses its label
 must get worse with the wrong one.
+
+--fill scores the rebuild task instead (omni/rebuild.py, train.py --fill_ratio): the first codebook
+all visible, and the mask ratio applied to the other seven only.
 """
 from __future__ import annotations
 
@@ -92,7 +95,11 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--labels", nargs="+", choices=LABELS, default=["given"])
     ap.add_argument("--out", help="write every clip's loss to this JSON file")
+    ap.add_argument("--fill", action="store_true", help="score the rebuild task")
     a = ap.parse_args()
+    if a.fill:
+        from .train import fill_practice
+        fill_practice(1.0)
     *models, manifest = a.models
     samples = dev_samples(manifest)
     every = {}

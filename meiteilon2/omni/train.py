@@ -9,6 +9,8 @@
                              to fine-tune the 0.6B model in 15 GB of memory)
   --model_only               save the model without the optimizer (2.4 GB a checkpoint instead of 6);
                              such a run cannot be resumed
+  --fill_ratio R             turn this share of the samples into the rebuild task (omni/rebuild.py): after the
+                             prompt the first codebook stays visible and only the other seven are hidden
 
   python -m meiteilon2.omni.train --train_config configs/omni/train_cpu_trial.json \
       --data_config DATA/data_config.json --output_dir RUN [--freeze_text_embeddings]
@@ -19,6 +21,32 @@ from __future__ import annotations
 
 import argparse
 import logging
+import random
+
+
+def fill_practice(ratio: float) -> None:
+    """With probability `ratio` a training sample becomes the rebuild task: after the prompt, codebook 0 is all visible
+    and a share (drawn from 0 to 1, as in OmniVoice's own masking) of codebooks 1-7 is hidden and learned."""
+    import torch
+    from omnivoice.data.processor import OmniVoiceSampleProcessor
+    call = OmniVoiceSampleProcessor.__call__
+
+    def with_fill(self, sample):
+        out = call(self, sample)
+        audio = out["audio_mask"]
+        if random.random() >= ratio or bool(audio.all()):  # a sample without its text stays as it is
+            return out
+        a = int(audio.nonzero()[0])
+        ids, lab = out["input_ids"][:, a:], out["labels"][:, a:]
+        true = torch.where(ids == self.audio_mask_id, lab, ids)
+        p = int(true.shape[1] * random.uniform(*self.prompt_ratio_range))
+        hide = torch.rand(true[1:, p:].shape) < random.uniform(*self.mask_ratio_range)
+        new_ids, new_lab = true.clone(), torch.full_like(true, -100)
+        new_ids[1:, p:][hide] = self.audio_mask_id
+        new_lab[1:, p:][hide] = true[1:, p:][hide]
+        out["input_ids"][:, a:], out["labels"][:, a:] = new_ids, new_lab
+        return out
+    OmniVoiceSampleProcessor.__call__ = with_fill
 
 
 def main() -> None:
@@ -35,7 +63,10 @@ def main() -> None:
     ap.add_argument("--grad_checkpointing", action="store_true")
     ap.add_argument("--model_only", action="store_true")
     ap.add_argument("--threads", type=int, default=0, help="CPU threads (0: torch default)")
+    ap.add_argument("--fill_ratio", type=float, default=0.0)
     a = ap.parse_args()
+    if a.fill_ratio:
+        fill_practice(a.fill_ratio)
 
     import torch
     if a.threads:

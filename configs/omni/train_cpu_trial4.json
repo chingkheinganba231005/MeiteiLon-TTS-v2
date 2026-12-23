@@ -1,0 +1,37 @@
+{
+  "init_from_checkpoint": "/home/user/models/omnivoice",
+  "attn_implementation": "sdpa",
+  "mixed_precision": "bf16",
+  "allow_tf32": false,
+  "learning_rate": 2e-05,
+  "weight_decay": 0.01,
+  "max_grad_norm": 1.0,
+  "lr_scheduler_type": "cosine",
+  "warmup_type": "ratio",
+  "warmup_ratio": 0.05,
+  "steps": 280,
+  "batch_tokens": 2000,
+  "max_sample_tokens": 2000,
+  "min_sample_tokens": 50,
+  "max_batch_size": 64,
+  "gradient_accumulation_steps": 1,
+  "num_workers": 1,
+  "drop_cond_ratio": 0.1,
+  "prompt_ratio_range": [
+    0.0,
+    0.3
+  ],
+  "mask_ratio_range": [
+    0.0,
+    1.0
+  ],
+  "language_ratio": 0.8,
+  "instruct_ratio": 1.0,
+  "only_instruct_ratio": 0.5,
+  "logging_steps": 5,
+  "eval_steps": 100000,
+  "save_steps": 280,
+  "keep_last_n_checkpoints": 2,
+  "seed": 42,
+  "_note": "CPU trial 4: trial 2 (learning rate 2e-5, 280 steps, the same 4.1 hours of Rasa) in bf16, with half of the samples turned into the rebuild task (train.py --fill_ratio 0.5): the first codebook visible, the other seven to fill in."
+}
