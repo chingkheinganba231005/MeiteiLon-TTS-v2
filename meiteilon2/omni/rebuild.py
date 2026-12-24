@@ -29,7 +29,8 @@ frames where it leaves the source: voiced where the source is not, or more than 
 There codebooks 1-7 (and codebook 0 where OmniVoice made it) are hidden and filled again with new randomness; each
 re-made stretch is kept only if it then leaves the source less. Only the source is compared, never a recording.
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
-the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was.
+the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
+the spots re-made by `--fix_spots` keep OmniVoice's codes.
 `--save_tokens DIR` saves each sentence's codes (before `--put_back`), and `--from_tokens DIR` takes them from there instead
 of making them again, to try `--put_back` settings in minutes.
 A model trained with the pitch input (train.py --pitch, omni/pitch.py) is given the source's pitch for every frame, and the
@@ -418,13 +419,21 @@ def main() -> None:
                         frontend_text(it["text"]), codes.shape[1], None, None, _resolve_language("mni"),
                         label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
                     split = (alone, a.text_guidance, a.prompt_guidance)
-                if a.fix_spots is not None and not a.from_tokens:
+                spot, saved = None, None
+                if a.from_tokens:
+                    saved = torch.load(a.from_tokens / f"{it['id']}.pt")
+                    if not isinstance(saved, dict):  # saved by an older version: codes only
+                        saved = {"tokens": saved}
+                    if saved.get("spots") is not None:
+                        spot = saved["spots"].numpy()
+                if a.fix_spots is not None and spot is None and (not a.from_tokens or a.put_back is not None):
                     with half:
                         d = disagreement(model, inputs, first, a.fix_passes)
-                    codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
+                    spot = widen(d < a.fix_spots, a.fix_grow)
+                    codes[:, torch.from_numpy(spot)] = model.config.audio_mask_id
                 note = ""
                 if a.from_tokens:
-                    tokens = torch.load(a.from_tokens / f"{it['id']}.pt")
+                    tokens = saved["tokens"]
                     assert tokens.shape == full.shape, f"{it['id']}: saved codes {tuple(tokens.shape)}, source {tuple(full.shape)}"
                 else:
                     with half:
@@ -433,11 +442,15 @@ def main() -> None:
                         tokens, note = repair(tokens, codes, x, it, inputs, split, half)
                 if a.save_tokens:
                     a.save_tokens.mkdir(parents=True, exist_ok=True)
-                    torch.save(tokens.clone(), a.save_tokens / f"{it['id']}.pt")
+                    torch.save({"tokens": tokens.clone(), "spots": None if spot is None else torch.from_numpy(spot)},
+                               a.save_tokens / f"{it['id']}.pt")
                 if a.put_back is not None:
                     _, f_src = pitch_10ms(x, sr, it["speaker"])
                     t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
-                    bad = torch.from_numpy(off_source(t, f, f_src, tokens.shape[1], hop / sr, a.put_back) >= a.put_back_min)
+                    bad = off_source(t, f, f_src, tokens.shape[1], hop / sr, a.put_back) >= a.put_back_min
+                    if spot is not None:  # the spots re-made for the text keep OmniVoice's codes
+                        bad &= ~spot
+                    bad = torch.from_numpy(bad)
                     tokens = tokens.clone()
                     tokens[:, bad] = full[:, bad]
                     note += f"; v1's codes put back at {int(bad.sum())} of {tokens.shape[1]} frames"

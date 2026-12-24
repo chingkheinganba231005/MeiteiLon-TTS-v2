@@ -1453,3 +1453,47 @@ characters a second), it gains nothing over v1.
 rebuild keeps (section 27's spots catch only some). For example ꯃꯊꯛꯇ said without its ꯊ (in two sentences),
 ꯍꯦꯂꯤꯑꯣꯗꯣꯔꯁ with ꯤꯑꯣ run together, and ꯚ said as ꯕ.
 
+
+## 39. The final settings on all 300 test sentences
+
+The bundle (most typical of 8 melody draws, trial 4, female all frames, male voiced frames, spots at -2, guidance 2 text /
+0.5 speaker, no trailing pad) on the 300 test sentences, all scored (`bench/r300_final.json`):
+
+| | recordings | v1 | new voice | OmniVoice |
+|---|---|---|---|---|
+| CER / WER | 0.033 / 0.176 | 0.038 / 0.183 | 0.023 / 0.139 | **0.022 / 0.128** |
+| CER / WER (STT) | 0.035 / 0.181 | 0.039 / 0.188 | 0.026 / 0.150 | **0.024 / 0.144** |
+| UTMOS / low tenth | 3.96 / 3.62 | 3.45 / 3.05 | **4.03** / 3.73 | 4.02 / **3.77** |
+| bad clips | 0 | 7 % | 0 | 0 |
+| DNSMOS | 3.35 | 3.30 | **3.33** | 3.31 |
+| pitch correlation / error (cents) | | **0.694 / 237** | 0.690 / 250 | 0.533 / 320 |
+| syllable height corr. / contour error (st) | 1 / 0 | **0.587 / 2.83** | 0.561 / 3.05 | 0.386 / 3.68 |
+| tone AUC / gap (st) | 0.725 / 2.04 | 0.743 / 2.00 | 0.727 / 1.99 | 0.680 / 1.77 |
+| pitch movement (st) | 3.41 | 2.97 | **3.33** | 3.58 |
+| length against the recording | 1.00 | 0.98 | **1.00** | 0.86 |
+| likeness to the speaker (not a line) | 0.844 | 0.843 | 0.822 | 0.812 |
+
+* **Against v1: better on 10 lines, worse on 3.** Better: naturalness and its low tenth, bad clips, clarity, all four
+  error rates, pitch movement and length. Worse: pitch error (-13.9 cents, -19.8 to -7.9), syllable height (-0.027) and
+  syllable contour (-0.22 st). Level: pitch correlation, tone, melody by position.
+* **Against OmniVoice: better on 8 lines, worse on 1.** Better: clarity and every melody and tone line, pitch movement,
+  length. Worse: MeiteiLon STT's character errors (-0.0027, -0.0050 to -0.0005). Level: the other error rates, naturalness
+  and its low tenth, melody by position.
+* **So the goal is not reached.** What is left is a tug-of-war: the melody lines want more of v1, and the recognizers want
+  more of OmniVoice (the extra errors are v1's, section 38).
+* **The melody is lost in the rebuild, not in the source.** On the 186 sentences scored first, the source's pitch error
+  is v1's (242.9 against 242.1 cents), and the new voice's is 255.4, in both voices (female 196 to 209, male 283 to 295).
+  Without the frames more than 600 cents off, the three are within 7 cents (186.8, 191.7, 193.6); the new voice has more
+  such frames (2.36 % against 2.06 %). Its own track also jumps more: frames more than 600 cents from their neighbours,
+  per 1000 voiced, male 7.4 against 3.0 for its source (the recordings 6.5), female 4.9 against 4.0 (5.2).
+
+## 40. Two dev tests that trade one line for another
+
+* **Looser spots** (`--fix_spots -1.25`, 6.3 % of the frames re-made instead of 2.5 %): fewer recognizer errors (CER 0.029
+  against 0.031, STT 0.029 against 0.032, WER STT 0.163 against 0.182; ahead, not sure) and clarity +0.02, but pitch error
+  254 against 244 cents and syllable contour 3.05 against 2.89 st, and one clip under 3.0. Where OmniVoice re-makes a spot,
+  it also makes that spot's melody.
+* **Turning down the extra voicing in the audio** (-15 dB on the 10 ms frames voiced in the new voice but not in its
+  source, 4.3 % of them, with short fades): pitch error 241 against 244 cents, but naturalness -0.23 (worse) and clarity
+  -0.05 (worse). At -30 dB the voicing goes (0.9 % left instead of 4.3 %), but one sentence's pitch error doubles because
+  the alignment to the recording changes. Not used: the fix has to be made in the codes, not in the sound.
