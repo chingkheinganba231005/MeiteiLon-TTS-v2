@@ -1385,9 +1385,8 @@ real recordings went through it and back with nothing generated ([meiteilon2/omn
 | OmniVoice on its own, same prompts | 0.793 | 0.811 | 0.776 |
 | the new voice (section 33's bundle) | 0.794 | 0.819 | 0.768 |
 
-The codec alone takes away more of the speaker (-0.081) than the whole rebuild does (-0.025 from the recordings): the
-generated codes come out more like the speaker than the real recording's own codes do. Anything decoded by this codec
-starts well below v1, which has no codec in its path. So the remaining likeness gap is the decoder, not the fill model or the
-prompts (section 20 found the prompts are not the limit either). Likeness is not a line of the release rule's scorecard;
-closing it would take a decoder that keeps more of the speaker, such as the codec's decoder trained on these two speakers.
-
+The codec alone takes away more of the speaker (-0.081) than the whole rebuild does (-0.025 from the recordings): codes the
+model generates come out more like the speaker than a real recording's own codes. So the round trip is not a fixed ceiling,
+but it shows that the decoder is where most of a real voice is lost, and v1 has no codec in its path (section 20 found that
+the prompts are not the limit). Likeness is not a line of the release rule's scorecard; a decoder that keeps more of the
+speaker, such as the codec's decoder trained on these two speakers, is the most direct way to close it.

@@ -104,6 +104,11 @@ class V1TTS:
     # Or per speaker and style group, from v1_rate.py: {"F reading": v1's length over the speaker's, ...}; durations are
     # then divided by the item's ratio, so v1 takes as long as the speaker.
     rate: dict | None = None
+    # Decode this many mel draws of the same plan (the first is the one a single draw gives) and keep the one
+    # `pick_draw(wavs, sample_rate) -> index` chooses; without pick_draw the first is kept and all are left in
+    # `last["draws"]` (FINDINGS section 37).
+    decoder_draws = 1
+    pick_draw = None
     # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
     # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
     # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
@@ -199,22 +204,26 @@ class V1TTS:
                                np.float32)
         pros = self._run("prosody", pfeeds)
         M = self.meta["n_mels"]
-        x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
         u = np.linspace(0, 1, n_steps + 1, dtype=np.float32)
         sway = s.get("sway") or 0.0
         if sway:
             u = u + sway * (np.cos(0.5 * np.pi * u) - 1 + u)
         w = np.array([s["guidance"]], np.float32)
-        for i in range(n_steps):
-            x = self._run("flow", {"x": x, "mu": pros["mu_y"], "c": pros["c"], "g": pros["g_dec"],
-                                   "t": u[i:i + 1], "dt": (u[i + 1:i + 2] - u[i:i + 1]), "w": w})["x_next"]
-        mel = x[0] * self.std + self.mean
+        wavs = []
+        for _ in range(max(1, self.decoder_draws)):
+            x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
+            for i in range(n_steps):
+                x = self._run("flow", {"x": x, "mu": pros["mu_y"], "c": pros["c"], "g": pros["g_dec"],
+                                       "t": u[i:i + 1], "dt": (u[i + 1:i + 2] - u[i:i + 1]), "w": w})["x_next"]
+            mel = x[0] * self.std + self.mean
+            wavs.append(self._run("vocoder", {"mel": mel[None].astype(np.float32)})["wav"].reshape(-1))
         # what the model planned, for diagnostics: frames of hop_length samples
         self.last = {"durations": dur, "syl_idx": ts.syl_idx, "role": ts.role, "tones": pros.get("tones_used", pros["tones"]).reshape(-1),
                      "model_tones": pros["tones"].reshape(-1),
                      "contours": pros["contours"].reshape(-1, P), "lf0": pros["lf0"].reshape(-1),
-                     "n_syl": ts.n_syllables, "shift_st": shift}
-        return self._run("vocoder", {"mel": mel[None].astype(np.float32)})["wav"].reshape(-1)
+                     "n_syl": ts.n_syllables, "shift_st": shift, "draws": wavs if len(wavs) > 1 else None}
+        k = int(self.pick_draw(wavs, self.sample_rate)) if self.pick_draw is not None and len(wavs) > 1 else 0
+        return wavs[k]
 
     def __call__(self, text: str, speaker: str = "F", style: str = "NEWS", seed: int | None = None,
                  n_steps: int | None = None) -> tuple[np.ndarray, int]:
