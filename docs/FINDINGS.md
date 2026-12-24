@@ -1519,7 +1519,7 @@ second tracker, calls them unvoiced). Frames more than 13 semitones above the cl
 | OmniVoice | 10.7 | 8.6 |
 
 The rebuild adds them. Of the new voice's such frames, 38 % (female) and 54 % (male) fall where its source is unvoiced,
-21 % and 14 % at the edge of a voiced stretch, and only 39 % and 18 % where the source has one too. **Made unvoiced wherever
+14 % and 21 % at the edge of a voiced stretch, and only 39 % and 18 % where the source has one too. **Made unvoiced wherever
 its source is unvoiced**, the new voice's pitch error would be 238.9 instead of 251.1 (female 204.1, male 273.7; v1 199.6 and
 273.4): at its source's level, still 2.4 behind v1.
 
