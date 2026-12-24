@@ -46,3 +46,12 @@ def test_rows_pitch_follows_the_rebuild_rows():
     assert (p[1, 6:8] == 7).all() and torch.isnan(p[1, :6]).all() and torch.isnan(p[1, 8:]).all()
     assert (p[2, :2] == 7).all() and torch.isnan(p[2, 2:]).all()
     assert torch.isnan(rows_pitch(am, None)).all()
+
+
+def test_rows_pitch_leaves_listed_rows_without_pitch():
+    from meiteilon2.omni.pitch import rows_pitch
+    target = np.full((2, 4), 7.0, np.float32)
+    am = torch.zeros(2, 4, dtype=torch.bool)
+    am[:, 0:2] = True
+    p = rows_pitch(am, (None, target, {1}))
+    assert (p[0, :2] == 7).all() and torch.isnan(p[1]).all()

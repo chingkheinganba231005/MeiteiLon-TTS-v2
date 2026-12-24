@@ -167,16 +167,25 @@ def disagreement(model, inputs: dict, start, passes: int = 4):
 
 
 def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
-         step_guidance: list[float] | None = None, split: tuple[dict, float, float] | None = None):
+         step_guidance: list[float] | None = None, split: tuple[dict, float, float] | None = None,
+         pitch_guidance: float = 0.0):
     """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
     layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
     step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale.
     split: (inputs without the prompt, text weight, prompt weight): guidance toward the text and toward the prompt
-    separately; equal weights w are the usual guidance w."""
+    separately; equal weights w are the usual guidance w.
+    pitch_guidance: with split and a pitch-trained model, also guide toward the given pitch (one more row: the first row
+    without it)."""
     import torch
     from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
     mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
     batch, audio_mask, attention, starts = two_rows(inputs, start, mask_id, split[0] if split else None)
+    if pitch_guidance:
+        assert split is not None and getattr(model, "pitch_ctx", None) is not None, "pitch guidance needs split and pitch"
+        batch, audio_mask, attention = (torch.cat([x, x[:1]]) for x in (batch, audio_mask, attention))
+        starts = starts + [starts[0]]
+        prompt_p, target_p = model.pitch_ctx[:2]
+        model.pitch_ctx = (prompt_p, target_p, {len(starts) - 1})
     total = batch.shape[2]
     tokens = start.clone()
     layer = torch.arange(n_books).view(-1, 1)
@@ -187,8 +196,12 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
         if split is not None:
             import torch.nn.functional as F
             logits = model(input_ids=batch, audio_mask=audio_mask, attention_mask=attention).logits.float()
-            c, t, u = (F.log_softmax(logits[r:r + 1, :, s:s + frames], -1) for r, s in enumerate(starts))
-            lp = torch.log_softmax(c + split[2] * (c - t) + split[1] * (t - u), -1)
+            rows = [F.log_softmax(logits[r:r + 1, :, s:s + frames], -1) for r, s in enumerate(starts)]
+            c, t, u = rows[:3]
+            lp = c + split[2] * (c - t) + split[1] * (t - u)
+            if pitch_guidance:
+                lp = lp + pitch_guidance * (c - rows[3])
+            lp = torch.log_softmax(lp, -1)
             lp[..., mask_id] = -float("inf")
             pred, score = lp.argmax(-1), lp.max(-1)[0]
         elif step_guidance is not None:
@@ -216,6 +229,8 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
         tokens.view(-1)[best] = pred[0].flatten()[best]
         for r, s in enumerate(starts):
             batch[r, :, s:s + frames] = tokens
+    if pitch_guidance:
+        model.pitch_ctx = model.pitch_ctx[:2]
     return tokens
 
 
@@ -267,6 +282,7 @@ def main() -> None:
     ap.add_argument("--repair", type=int, default=0, help="re-make the frames where the pitch leaves the source, N times")
     ap.add_argument("--repair_st", type=float, default=2.0, help="pitch farther than this from the source (semitones)")
     ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
+    ap.add_argument("--pitch_guidance", type=float, default=0.0, help="guide toward the given pitch (needs --text_guidance)")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -382,7 +398,7 @@ def main() -> None:
                         d = disagreement(model, inputs, first, a.fix_passes)
                     codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
                 with half:
-                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split)
+                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
                 note = ""
                 if a.repair:
                     tokens, note = repair(tokens, codes, x, it, inputs, split, half)

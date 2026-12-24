@@ -96,6 +96,9 @@ class V1TTS:
     # Scale only the phrase line of the plan (each phrase's straight line through its syllable means: the slow part the tone
     # features take out) around its mean; the syllables' heights and shapes around the line stay (FINDINGS section 29).
     plan_trend = 1.0
+    # Draw this many pitch plans (each with the correction and the scaling above) and speak the one closest to their mean
+    # shape (each plan's own mean removed): the most typical of the draws. 1 = a single draw, as v1 does.
+    plan_draws = 1
     # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
     # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
     # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
@@ -152,24 +155,37 @@ class V1TTS:
         dur = np.bincount(pfeeds["frame_token"], minlength=len(ts))
         T = len(pfeeds["frames"])
         S, P = max(ts.n_syllables, 1), self.meta["n_points"]
-        pfeeds["noise"] = (rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32)
         if any(i.name == "tones_in" for i in self.sess["prosody"].get_inputs()):
             forced = np.full(S, -1, np.int64)
             if self.tone_source is not None and ts.n_syllables:
                 forced[:ts.n_syllables] = self.tone_source(ts)
             pfeeds["tones_in"] = forced[None]
-        if any(i.name == "contours_add" for i in self.sess["prosody"].get_inputs()):
-            pfeeds["contours_add"] = np.zeros((1, S, P), np.float32)
-            if self.melody_source is not None and ts.n_syllables:
-                add = self.melody_source(self, ts, text, pfeeds, self.meta["speakers"][spk], self.meta["styles"][sty])
-                pfeeds["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
-            if (self.plan_range != 1.0 or self.plan_trend != 1.0) and ts.n_syllables:
-                c = self._run("prosody", pfeeds)["contours"].reshape(S, P)
-                change = (self.plan_range - 1) * (c - c.mean())
-                if self.plan_trend != 1.0:
-                    n = ts.n_syllables
-                    change[:n] += self.plan_range * (self.plan_trend - 1) * phrase_line(c[:n], ts, dur)[:, None]
-                pfeeds["contours_add"] = (pfeeds["contours_add"] + change[None]).astype(np.float32)
+
+        def plan(noise):
+            f = dict(pfeeds, noise=noise)
+            if any(i.name == "contours_add" for i in self.sess["prosody"].get_inputs()):
+                f["contours_add"] = np.zeros((1, S, P), np.float32)
+                if self.melody_source is not None and ts.n_syllables:
+                    add = self.melody_source(self, ts, text, f, self.meta["speakers"][spk], self.meta["styles"][sty])
+                    f["contours_add"] = np.asarray(add, np.float32).reshape(1, S, P)
+                if (self.plan_range != 1.0 or self.plan_trend != 1.0) and ts.n_syllables:
+                    c = self._run("prosody", f)["contours"].reshape(S, P)
+                    change = (self.plan_range - 1) * (c - c.mean())
+                    if self.plan_trend != 1.0:
+                        n = ts.n_syllables
+                        change[:n] += self.plan_range * (self.plan_trend - 1) * phrase_line(c[:n], ts, dur)[:, None]
+                    f["contours_add"] = (f["contours_add"] + change[None]).astype(np.float32)
+            return f
+
+        draws = [plan((rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32))
+                 for _ in range(max(1, self.plan_draws))]
+        if len(draws) > 1 and ts.n_syllables:
+            n = ts.n_syllables
+            shapes = np.stack([self._run("prosody", f)["contours"].reshape(S, P)[:n] for f in draws])
+            shapes = shapes - shapes.mean(axis=(1, 2), keepdims=True)
+            pfeeds = draws[int(np.argmin(((shapes - shapes.mean(0)) ** 2).sum(axis=(1, 2))))]
+        else:
+            pfeeds = draws[0]
         shift = None
         if self.pitch_editor is not None and ts.n_syllables:
             if "contours_add" not in pfeeds:

@@ -107,17 +107,21 @@ def install(model):
 
 
 def rows_pitch(audio_mask, ctx):
-    """The pitch of each position of a batch built by rebuild.py, from ctx = (prompt pitch or None, target pitch): a row
-    whose audio is the prompt then the target, or the target alone, gets that pitch; other positions get NaN."""
+    """The pitch of each position of a batch built by rebuild.py, from ctx = (prompt pitch or None, target pitch[, rows to
+    leave without pitch]): a row whose audio is the prompt then the target, or the target alone, gets that pitch; other
+    positions get NaN."""
     import torch
     rows, total = audio_mask.shape
     out = torch.full((rows, total, STEPS), float("nan"))
     if ctx is None:
         return out
-    prompt, target = ctx
+    prompt, target = ctx[:2]
+    skip = ctx[2] if len(ctx) > 2 else set()
     target = torch.as_tensor(target, dtype=torch.float32)
     both = torch.cat([torch.as_tensor(prompt, dtype=torch.float32), target]) if prompt is not None else None
     for r in range(rows):
+        if r in skip:
+            continue
         pos = audio_mask[r].nonzero()[:, 0].cpu()
         if len(pos) == len(target):
             out[r, pos] = target

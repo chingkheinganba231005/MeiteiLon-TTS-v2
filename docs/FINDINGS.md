@@ -1229,3 +1229,40 @@ recordings (dev, section 26) have a pitch error of 111 cents and a syllable cont
 first codebook holds most of the melody but not its detail or where the voicing ends (section 13), so trial 4 fills them
 in with what is typical. So the next step is a fill model that is told the pitch and voicing of its source frame by frame.
 
+**The extra voicing is not chance** (6 dev sentences, 3 seeds each): about half of the codec frames that leave the source do
+so at every seed, and picking the seed whose speech leaves its source least does not lower the pitch error against the
+recordings (source 245.9 cents; the three seeds 252.1, 246.2 and 248.6; the seed chosen that way 249.6).
+
+## 32. Telling the fill model the pitch (CPU trial 6)
+
+`omni/pitch.py` gives the fill model each frame's pitch as one more input: an embedding of the pitch in each 10 ms step
+of the 40 ms frame (semitones above 55 Hz, a row per third of a semitone, one row for unvoiced and one for "not given"),
+added to the frame's codebook embeddings. It starts at zero, so the model first speaks exactly as before. Trial 6 trains it
+from trial 4 for 280 steps on the same 4.1 hours of Rasa (`train.py --pitch`; `omni/pitch_data.py` adds each clip's
+pitch to the training data): three quarters of the samples are the rebuild task, a third of those also with the first
+codebook hidden where the clip is unvoiced (`--voiced_fill`), a third at a few random spots (`--spot_fill`); the new table
+learns at 1e-3. 56 minutes on 4 CPUs.
+
+**The real recordings rebuilt from their own first codebook and pitch** (40 dev sentences), against trial 4 rebuilt the
+same way:
+
+| | trial 4 | trial 6 | trial 6 against trial 4 (95 % interval) |
+|---|---|---|---|
+| pitch error against the recordings (cents) | 111.5 | 111.0 | +0.5 (-16.8 to +17.5), not sure |
+| syllable contour error (st) | 2.18 | 2.24 | -0.06, not sure |
+| naturalness (UTMOS) | 3.87 | 3.81 | **-0.05 (-0.10 to -0.01), worse** |
+| voicing added / dropped, female (same timeline) | 2.55 / 1.83 % | 2.77 / 1.65 % | |
+| voicing added / dropped, male | 4.00 / 2.49 % | 3.81 / 2.41 % | |
+| pitch gap where both voiced, female / male (cents) | 113 / 171 | 116 / 152 | |
+
+**Guidance toward the given pitch** (`rebuild.py --pitch_guidance G`: one more row, the first without the pitch, and the
+difference added G times), 6 dev sentences with the final settings, same timeline against the source:
+
+| | trial 4 | trial 6 | trial 6, G = 3 |
+|---|---|---|---|
+| voicing added, female / male | 2.19 / 4.77 % | 1.60 / 4.20 % | 1.88 / 4.03 % |
+| pitch gap where both voiced, female / male (cents) | 63 / 61 | 71 / 58 | 60 / 58 |
+
+The model learns to use the pitch only weakly: with the first codebook visible, the pitch adds little that the loss can
+see in 280 steps, and guidance cannot make much of a small difference. Trial 4 stays; the code stays for a longer run.
+
