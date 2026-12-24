@@ -1369,3 +1369,25 @@ of section 33:
 naturalness falls surely (-0.05; interval -0.10 to -0.005), and naturalness is the closest line against OmniVoice. Not
 used.
 
+## 36. What the audio codec alone keeps of the speaker
+
+The new voice is less like the real speaker than v1 (on the 40 dev sentences 0.794 against 0.826; female 0.819 against
+0.837, male 0.768 against 0.815). To see how much of that is the codec that turns OmniVoice's codes into sound, the 40
+real recordings went through it and back with nothing generated ([meiteilon2/omni/roundtrip.py](../meiteilon2/omni/roundtrip.py):
+8 codebooks, 25 frames a second; the output lines up with the input, waveform correlation 0.87):
+
+| 40 dev sentences | likeness | female | male |
+|---|---|---|---|
+| recordings | 0.819 | 0.833 | 0.804 |
+| v1 | **0.826** | **0.837** | **0.815** |
+| recordings through the codec and back | 0.738 | 0.764 | 0.712 |
+| the same, raised to the rebuild's input loudness first | 0.728 | 0.760 | 0.696 |
+| OmniVoice on its own, same prompts | 0.793 | 0.811 | 0.776 |
+| the new voice (section 33's bundle) | 0.794 | 0.819 | 0.768 |
+
+The codec alone takes away more of the speaker (-0.081) than the whole rebuild does (-0.025 from the recordings): the
+generated codes come out more like the speaker than the real recording's own codes do. Anything decoded by this codec
+starts well below v1, which has no codec in its path. So the remaining likeness gap is the decoder, not the fill model or the
+prompts (section 20 found the prompts are not the limit either). Likeness is not a line of the release rule's scorecard;
+closing it would take a decoder that keeps more of the speaker, such as the codec's decoder trained on these two speakers.
+
