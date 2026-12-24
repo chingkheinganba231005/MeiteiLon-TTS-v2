@@ -1497,3 +1497,36 @@ The bundle (most typical of 8 melody draws, trial 4, female all frames, male voi
   source, 4.3 % of them, with short fades): pitch error 241 against 244 cents, but naturalness -0.23 (worse) and clarity
   -0.05 (worse). At -30 dB the voicing goes (0.9 % left instead of 4.3 %), but one sentence's pitch error doubles because
   the alignment to the recording changes. Not used: the fix has to be made in the codes, not in the sound.
+
+## 41. Where the pitch error against v1 is lost
+
+**A few sentences carry it.** On the 300, the new voice's pitch error is 11.1 cents above its source's (251.1 against
+240.0; v1 236.5), but the median sentence loses only 5.2. The 30 sentences that lose most carry 93 % of the loss; over the
+other 270 it is +0.9. In those 30 the new voice follows its source closely (its pitch against the source's: correlation
+0.93 to 0.96) and the alignment to the recording is the same (the two warps never differ by more than 150 ms). What
+differs is a few frames an octave or more off: in one sentence 4.6 % of the compared frames, which alone take its error
+from 217 to 421 cents.
+
+**These frames are mostly the pitch tracker's octave errors**, on short stretches that are not really voiced (pYIN, a
+second tracker, calls them unvoiced). Frames more than 13 semitones above the clip's median, per 1000 voiced frames:
+
+| | female | male |
+|---|---|---|
+| recordings | 6.1 | 9.8 |
+| v1 | 5.7 | 5.9 |
+| source (v1 with the melody correction) | 5.0 | 5.6 |
+| new voice | 5.9 | 8.7 |
+| OmniVoice | 10.7 | 8.6 |
+
+The rebuild adds them. Of the new voice's such frames, 38 % (female) and 54 % (male) fall where its source is unvoiced,
+21 % and 14 % at the edge of a voiced stretch, and only 39 % and 18 % where the source has one too. **Made unvoiced wherever
+its source is unvoiced**, the new voice's pitch error would be 238.9 instead of 251.1 (female 204.1, male 273.7; v1 199.6 and
+273.4): at its source's level, still 2.4 behind v1.
+
+**Two things that did not work:**
+* **Putting v1's own codes back** (`rebuild.py --put_back ST`, all codebooks, where the new voice leaves its source's pitch;
+  the re-made spots excluded): at 3.6 % of the frames (voiced where the source is not) the pitch error drops 2 cents (242.2
+  against 244.2 on dev) and naturalness drops 0.09 (3.92 against 4.01); at 3.9 % (also more than 6 st off) 2.4 cents and
+  0.12. OmniVoice's codes and v1's do not join well.
+* **The average of 8 melody draws** (`v1_onnx plan_combine="mean"`, its spread scaled back to the draws'): pitch error
+  251.0 against 248.6 for the most typical draw (v1's own sound, dev). Draw-to-draw noise is not what is left.

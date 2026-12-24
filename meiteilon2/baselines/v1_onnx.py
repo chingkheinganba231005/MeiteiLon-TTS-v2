@@ -99,6 +99,11 @@ class V1TTS:
     # Draw this many pitch plans (each with the correction and the scaling above) and speak the one closest to their mean
     # shape (each plan's own mean removed): the most typical of the draws. 1 = a single draw, as v1 does.
     plan_draws = 1
+    # How the draws above become one plan: "typical" speaks the most typical draw; "mean" speaks their average (each syllable
+    # point averaged over the draws), its spread around its mean scaled back to the draws' average spread times
+    # plan_mean_width (averaging alone flattens it).
+    plan_combine = "typical"
+    plan_mean_width = 1.0
     # v1's speaking rate: durations are multiplied by this (1 = v1's own timing; 0.99 = 1 % faster).
     length_scale = 1.0
     # Or per speaker and style group, from v1_rate.py: {"F reading": v1's length over the speaker's, ...}; durations are
@@ -189,7 +194,18 @@ class V1TTS:
 
         draws = [plan((rng.standard_normal((1, S, P)) * s["prosody_temperature"]).astype(np.float32))
                  for _ in range(max(1, self.plan_draws))]
-        if len(draws) > 1 and ts.n_syllables:
+        if len(draws) > 1 and ts.n_syllables and self.plan_combine == "mean":
+            n = ts.n_syllables
+            plans = np.stack([self._run("prosody", f)["contours"].reshape(S, P)[:n] for f in draws])
+            avg = plans.mean(0)
+            spread = np.mean([np.std(c - c.mean()) for c in plans])
+            dev = avg - avg.mean()
+            target = avg.mean() + dev * (self.plan_mean_width * spread / max(float(np.std(dev)), 1e-6))
+            pfeeds = dict(draws[0])
+            add = np.array(pfeeds["contours_add"], np.float32).reshape(S, P)
+            add[:n] += target - plans[0]
+            pfeeds["contours_add"] = add[None].astype(np.float32)
+        elif len(draws) > 1 and ts.n_syllables:
             n = ts.n_syllables
             shapes = np.stack([self._run("prosody", f)["contours"].reshape(S, P)[:n] for f in draws])
             shapes = shapes - shapes.mean(axis=(1, 2), keepdims=True)

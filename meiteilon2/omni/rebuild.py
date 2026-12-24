@@ -31,6 +31,9 @@ re-made stretch is kept only if it then leaves the source less. Only the source 
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
 the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
 the spots re-made by `--fix_spots` keep OmniVoice's codes.
+`--unvoiced_bias A --code_voicing COUNTS.npz` steers the filling toward codes that real speech uses in unvoiced frames, at
+the frames the source's voicing mask (`--voiced_dir`) leaves unvoiced, for every voice: A times log P(unvoiced | code) is
+added to each code's score.
 `--save_tokens DIR` saves each sentence's codes (before `--put_back`), and `--from_tokens DIR` takes them from there instead
 of making them again, to try `--put_back` settings in minutes.
 A model trained with the pitch input (train.py --pitch, omni/pitch.py) is given the source's pitch for every frame, and the
@@ -184,17 +187,19 @@ def quiet_frames(x: np.ndarray, frames: int, hop: int, below_db: float) -> np.nd
 
 def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
          step_guidance: list[float] | None = None, split: tuple[dict, float, float] | None = None,
-         pitch_guidance: float = 0.0):
+         pitch_guidance: float = 0.0, bias=None):
     """OmniVoice's iterative decoding, but from `start` (codebooks x frames, hidden codes = mask id).
     layer_guidance: one guidance weight per codebook instead of cfg.guidance_scale.
     step_guidance: one guidance weight per step (all codebooks) instead of cfg.guidance_scale.
     split: (inputs without the prompt, text weight, prompt weight): guidance toward the text and toward the prompt
     separately; equal weights w are the usual guidance w.
     pitch_guidance: with split and a pitch-trained model, also guide toward the given pitch (one more row: the first row
-    without it)."""
+    without it).
+    bias: with split, added to the guided log-probabilities (codebooks x frames x codes) before each choice."""
     import torch
     from omnivoice.models.omnivoice import _get_time_steps, _gumbel_sample
     mask_id, (n_books, frames) = model.config.audio_mask_id, start.shape
+    assert bias is None or split is not None, "bias needs split guidance"
     batch, audio_mask, attention, starts = two_rows(inputs, start, mask_id, split[0] if split else None)
     if pitch_guidance:
         assert split is not None and getattr(model, "pitch_ctx", None) is not None, "pitch guidance needs split and pitch"
@@ -218,6 +223,8 @@ def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = N
             if pitch_guidance:
                 lp = lp + pitch_guidance * (c - rows[3])
             lp = torch.log_softmax(lp, -1)
+            if bias is not None:
+                lp = lp + bias[None]
             lp[..., mask_id] = -float("inf")
             pred, score = lp.argmax(-1), lp.max(-1)[0]
         elif step_guidance is not None:
@@ -302,6 +309,9 @@ def main() -> None:
     ap.add_argument("--repair_st", type=float, default=2.0, help="pitch farther than this from the source (semitones)")
     ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
     ap.add_argument("--pitch_guidance", type=float, default=0.0, help="guide toward the given pitch (needs --text_guidance)")
+    ap.add_argument("--unvoiced_bias", type=float, default=0.0, help="where the source is unvoiced (--voiced_dir, every voice), "
+                    "add this times log P(unvoiced | code) (--code_voicing) to every code's score while filling")
+    ap.add_argument("--code_voicing", type=Path, help="counts[codebook, code, unvoiced/voiced] from real recordings (npz)")
     ap.add_argument("--put_back", type=float, help="put v1's own codes (all codebooks) back at the frames where the new speech's "
                     "pitch leaves the source's: voiced where the source is not, or more than this many semitones away")
     ap.add_argument("--put_back_min", type=int, default=2, help="at least this many of the frame's 10 ms pitch steps off")
@@ -344,6 +354,12 @@ def main() -> None:
         ap.error(f"--step_guidance needs {a.num_step} weights, and goes without --layer_guidance")
     if (step_w or layer_w) and a.class_temperature > 0:
         ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
+    if a.unvoiced_bias and not (a.voiced_dir and a.code_voicing and a.text_guidance is not None):
+        ap.error("--unvoiced_bias needs --voiced_dir, --code_voicing and --text_guidance")
+    log_unvoiced = None
+    if a.unvoiced_bias:
+        cnt = np.load(a.code_voicing)["counts"].astype(np.float64)
+        log_unvoiced = torch.from_numpy(np.log((cnt[..., 0] + 1) / (cnt.sum(-1) + 2))).float()  # codebooks x codes
     if (a.text_guidance is None) != (a.prompt_guidance is None) or (a.text_guidance is not None and (step_w or layer_w or a.class_temperature > 0)):
         ap.error("--text_guidance and --prompt_guidance go together, with --class_temperature 0 and no other guidance option")
 
@@ -436,8 +452,15 @@ def main() -> None:
                     tokens = saved["tokens"]
                     assert tokens.shape == full.shape, f"{it['id']}: saved codes {tuple(tokens.shape)}, source {tuple(full.shape)}"
                 else:
+                    bias = None
+                    if a.unvoiced_bias:
+                        v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
+                        v = np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]]
+                        bias = torch.zeros(codes.shape[0], codes.shape[1], log_unvoiced.shape[1])
+                        bias[:, torch.from_numpy(~v), :] = a.unvoiced_bias * log_unvoiced[:, None, :]
                     with half:
-                        tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
+                        tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0,
+                                      bias)
                     if a.repair:
                         tokens, note = repair(tokens, codes, x, it, inputs, split, half)
                 if a.save_tokens:
