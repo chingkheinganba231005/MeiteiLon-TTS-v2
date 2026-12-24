@@ -1445,7 +1445,7 @@ characters a second), it gains nothing over v1.
   (OmniVoice 3.477). One sentence's clarity moves by 0.08 from seed to seed, but these sentences stay behind.
 * **No judge outside the scorecard hears the difference between seeds.** Across the seeds of each sentence, clarity's
   correlation with SQUIM's PESQ is -0.03, with its STOI -0.16, with DNSMOS P.808 -0.08 and with how likely OmniVoice finds
-  the clip given its text and speaker (`model_ll.py`) +0.11. Picking the seed by any of them gives 3.27 to 3.31, against
+  the clip given its text and speaker (its codes hidden a quarter at a time) +0.11. Picking the seed by any of them gives 3.27 to 3.31, against
   3.29 for any one seed. So the rebuild does not pick among seeds.
 
 **The extra recognition errors are v1's.** Of the characters the new voice gets wrong and OmniVoice gets right, 25 of 27

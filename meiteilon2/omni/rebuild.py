@@ -28,6 +28,10 @@ without the prompt; equal weights are the usual `--guidance`).
 frames where it leaves the source: voiced where the source is not, or more than `--repair_st` semitones away from it.
 There codebooks 1-7 (and codebook 0 where OmniVoice made it) are hidden and filled again with new randomness; each
 re-made stretch is kept only if it then leaves the source less. Only the source is compared, never a recording.
+`--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
+the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was.
+`--save_tokens DIR` saves each sentence's codes (before `--put_back`), and `--from_tokens DIR` takes them from there instead
+of making them again, to try `--put_back` settings in minutes.
 A model trained with the pitch input (train.py --pitch, omni/pitch.py) is given the source's pitch for every frame, and the
 speaker prompt's own pitch for the prompt; `--no_pitch` gives it none.
 """
@@ -297,6 +301,11 @@ def main() -> None:
     ap.add_argument("--repair_st", type=float, default=2.0, help="pitch farther than this from the source (semitones)")
     ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
     ap.add_argument("--pitch_guidance", type=float, default=0.0, help="guide toward the given pitch (needs --text_guidance)")
+    ap.add_argument("--put_back", type=float, help="put v1's own codes (all codebooks) back at the frames where the new speech's "
+                    "pitch leaves the source's: voiced where the source is not, or more than this many semitones away")
+    ap.add_argument("--put_back_min", type=int, default=2, help="at least this many of the frame's 10 ms pitch steps off")
+    ap.add_argument("--save_tokens", type=Path, help="also save each sentence's codes (before --put_back) as DIR/<id>.pt")
+    ap.add_argument("--from_tokens", type=Path, help="take the codes from DIR/<id>.pt (--save_tokens) instead of making them")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -384,9 +393,9 @@ def main() -> None:
                 x = x * 0.1 / rms
             half = torch.autocast("cpu", dtype=torch.bfloat16) if a.bf16 else contextlib.nullcontext()
             with torch.inference_mode():
-                codes = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
-                first = keep_only(codes, 1, 1, model.config.audio_mask_id)
-                codes = keep_only(codes, a.keep, a.every, model.config.audio_mask_id)
+                full = model.audio_tokenizer.encode(torch.from_numpy(x)[None, None]).audio_codes[0].long()
+                first = keep_only(full, 1, 1, model.config.audio_mask_id)
+                codes = keep_only(full, a.keep, a.every, model.config.audio_mask_id)
                 if a.voiced_dir and (not a.voiced_speakers or it["speaker"] in a.voiced_speakers):
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
                     v = widen(np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]], a.voiced_grow)
@@ -409,15 +418,29 @@ def main() -> None:
                         frontend_text(it["text"]), codes.shape[1], None, None, _resolve_language("mni"),
                         label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
                     split = (alone, a.text_guidance, a.prompt_guidance)
-                if a.fix_spots is not None:
+                if a.fix_spots is not None and not a.from_tokens:
                     with half:
                         d = disagreement(model, inputs, first, a.fix_passes)
                     codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
-                with half:
-                    tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
                 note = ""
-                if a.repair:
-                    tokens, note = repair(tokens, codes, x, it, inputs, split, half)
+                if a.from_tokens:
+                    tokens = torch.load(a.from_tokens / f"{it['id']}.pt")
+                    assert tokens.shape == full.shape, f"{it['id']}: saved codes {tuple(tokens.shape)}, source {tuple(full.shape)}"
+                else:
+                    with half:
+                        tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
+                    if a.repair:
+                        tokens, note = repair(tokens, codes, x, it, inputs, split, half)
+                if a.save_tokens:
+                    a.save_tokens.mkdir(parents=True, exist_ok=True)
+                    torch.save(tokens.clone(), a.save_tokens / f"{it['id']}.pt")
+                if a.put_back is not None:
+                    _, f_src = pitch_10ms(x, sr, it["speaker"])
+                    t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
+                    bad = torch.from_numpy(off_source(t, f, f_src, tokens.shape[1], hop / sr, a.put_back) >= a.put_back_min)
+                    tokens = tokens.clone()
+                    tokens[:, bad] = full[:, bad]
+                    note += f"; v1's codes put back at {int(bad.sum())} of {tokens.shape[1]} frames"
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
                 if a.trail_pad is not None and a.trail_pad < a.pad:  # the pad is exact zeros: cut part of it back
                     wav = np.asarray(wav, np.float32).reshape(-1)
