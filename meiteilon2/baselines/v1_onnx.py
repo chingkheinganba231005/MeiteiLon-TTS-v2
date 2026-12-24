@@ -104,7 +104,7 @@ class V1TTS:
     # Or per speaker and style group, from v1_rate.py: {"F reading": v1's length over the speaker's, ...}; durations are
     # then divided by the item's ratio, so v1 takes as long as the speaker.
     rate: dict | None = None
-    # Decode this many mel draws of the same plan (the first is the one a single draw gives) and keep the one
+    # Decode this many mel draws of the same plan (the first is the one a single draw gives, for every sentence) and keep the one
     # `pick_draw(wavs, sample_rate) -> index` chooses; without pick_draw the first is kept and all are left in
     # `last["draws"]` (FINDINGS section 37).
     decoder_draws = 1
@@ -210,8 +210,11 @@ class V1TTS:
             u = u + sway * (np.cos(0.5 * np.pi * u) - 1 + u)
         w = np.array([s["guidance"]], np.float32)
         wavs = []
-        for _ in range(max(1, self.decoder_draws)):
-            x = (rng.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
+        for d in range(max(1, self.decoder_draws)):
+            # the first draw comes from rng as with a single draw; the others from streams jumped ahead of it, so rng (and
+            # with it every later sentence of the text) goes on exactly as with a single draw
+            g = rng if d == 0 else np.random.Generator(rng.bit_generator.jumped(d))
+            x = (g.standard_normal((1, M, T)) * s["temperature"]).astype(np.float32)
             for i in range(n_steps):
                 x = self._run("flow", {"x": x, "mu": pros["mu_y"], "c": pros["c"], "g": pros["g_dec"],
                                        "t": u[i:i + 1], "dt": (u[i + 1:i + 2] - u[i:i + 1]), "w": w})["x_next"]
