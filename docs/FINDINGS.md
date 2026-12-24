@@ -1166,3 +1166,66 @@ Lower guidance sounded more natural but made more recognizer errors (section 26)
 Strong guidance toward the text and weak guidance toward the speaker keep the pronunciation of guidance 2 (fewest recognizer
 errors of all) and most of the naturalness of guidance 0.5. Its one clip under 3.0 is a surprised reading whose recording
 scores 2.83 itself (OmniVoice reads it flat: 3.92). This setting goes to the 300 test sentences.
+
+## 31. The final settings on the 300 test sentences, and where the melody is lost
+
+The settings of sections 27-30 (female range 0.95, male 0.90, `--fix_spots -2`, guidance 2 toward the text and 0.5 toward
+the speaker) were rebuilt on the 300 test sentences. The run was stopped at 186 (106 female, 80 male), because the first
+109 scored ones already show what holds it back. Against v1 on those 109 (`scorecard gate`):
+
+| line | advantage | 95 % interval | verdict |
+|---|---|---|---|
+| naturalness (UTMOS) / its lowest tenth | +0.67 / +0.80 | +0.61 to +0.72 / +0.66 to +0.90 | better |
+| clarity (DNSMOS) | +0.044 | +0.027 to +0.062 | better |
+| CER / WER, recognizer | +0.016 / +0.050 | | better |
+| CER / WER, MeiteiLon STT | +0.013 / +0.040 | | better |
+| clips under 3.0 | +0.11 | +0.06 to +0.17 | better |
+| pitch movement (closer to the speaker) | +0.23 | +0.10 to +0.34 | better |
+| melody match / syllable height match | +0.004 / +0.002 | | ahead, not sure |
+| tone AUC / tone gap / position error | -0.002 / -0.13 / -0.25 | | behind, not sure |
+| **pitch error (cents)** | **-7.7** | -13.5 to -1.0 | **worse** |
+| **syllable contour error (st)** | **-0.14** | -0.23 to -0.05 | **worse** |
+| **length** | **-0.017** | -0.018 to 0.000 | **worse** |
+
+**Length.** v1's durations do not change from one draw to the next, so the source has v1's exact lengths. The new voice is
+longer only by the 0.2 s of padding (section 22): female 1.031 and male 1.005 of the recordings' length, against v1's 1.013
+and 0.988 (OmniVoice 0.758 and 0.972).
+
+**The source melody is not the problem.** Scored in v1's own sound, the source (v1 with the correction and the range) is
+level with v1 on the tone lines; the rebuild is where they are lost:
+
+| 300 sentences | tone gap, F / M | tone AUC, F / M | contour error, F / M |
+|---|---|---|---|
+| recordings | 1.685 / 2.374 | 0.736 / 0.720 | |
+| v1 | 1.607 / **2.373** | 0.744 / 0.744 | 2.310 / **3.249** |
+| source | 1.603 / 2.386 | **0.733** / **0.739** | **2.307** / 3.296 |
+
+| the 109 scored | tone gap, F / M | contour error, F / M |
+|---|---|---|
+| recordings | 1.525 / 2.037 | |
+| v1 | 1.499 / 2.015 | 2.306 / 3.449 |
+| source | 1.493 / 2.012 | 2.320 / 3.482 |
+| new voice | 1.411 / 2.228 | 2.379 / 3.659 |
+
+**Where the rebuild loses it.** The new voice has a 100 ms lead-in; with that taken out, its pitch follows the source closely
+inside voiced stretches (median 0.2 st away; female 65 cents, male 84 cents RMS), and half of what differs is within 30 ms
+of the edge of a voiced stretch. The new voice also voices frames the source leaves unvoiced (female 2.9 %, male 5.7 % of
+all frames), 72-88 % of them within 20 ms of a voiced stretch, and 7 % of those read an octave off. In the male voice some
+are loud sound in pauses (-16 dB where the source is at -40 dB), where OmniVoice makes the first codebook itself. These
+frames are the extra pitch error. Compared only where the source is voiced, the new voice has its source's error:
+
+| pitch error (cents) | female (67) | male (49) |
+|---|---|---|
+| source | 194.2 | 299.5 |
+| new voice, as scored | 202.8 | 302.3 |
+| new voice, only where the source is voiced | 195.7 | 288.6 |
+
+The extra voicing is not chance. `rebuild.py --repair N` re-makes the frames where the new voice leaves the source's pitch
+(voiced where the source is not, or more than 2 st away) with new randomness and keeps a stretch only if it gets closer.
+On two dev sentences two passes reduce such frames from 22 to 21 and from 23 to 19: the extra voicing comes back each time.
+
+**The fill model guesses the fine pitch.** Rebuilt the same way from their own first codebook, the speaker's real
+recordings (dev, section 26) have a pitch error of 111 cents and a syllable contour error of 2.18 st against themselves. The
+first codebook holds most of the melody but not its detail or where the voicing ends (section 13), so trial 4 fills them
+in with what is typical. So the next step is a fill model that is told the pitch and voicing of its source frame by frame.
+

@@ -21,6 +21,10 @@ log-probability of the code with the text and prompt, minus without them, is bel
 where v1 has probably said something other than the text (FINDINGS section 27). It costs `--fix_passes` more passes.
 `--text_guidance T --prompt_guidance P` guides toward the text and toward the speaker's prompt separately (a third row
 without the prompt; equal weights are the usual `--guidance`).
+`--repair N` checks the new speech against its source with the scorecard's pitch tracker and re-makes, up to N times, the
+frames where it leaves the source: voiced where the source is not, or more than `--repair_st` semitones away from it.
+There codebooks 1-7 (and codebook 0 where OmniVoice made it) are hidden and filled again with new randomness; each
+re-made stretch is kept only if it then leaves the source less. Only the source is compared, never a recording.
 """
 from __future__ import annotations
 
@@ -61,6 +65,41 @@ def widen(voiced, n: int):
     if n > 0:
         return np.convolve(voiced.astype(float), k, "same") > 0
     return ~(np.convolve((~voiced).astype(float), k, "same") > 0)
+
+
+def pitch_10ms(wav, sr: int, speaker: str | None):
+    """Praat's pitch every 10 ms with the speaker's range (the scorecard's tracker): (times, F0 in Hz, 0 = unvoiced)."""
+    import librosa
+    import numpy as np
+    from ..eval.benchmark import _f0_track
+    x = np.asarray(wav, np.float32)
+    if sr != 16000:
+        x = librosa.resample(x, orig_sr=sr, target_sr=16000)
+    return _f0_track(x, speaker)
+
+
+def off_source(t, f_new, f_src, n_frames: int, frame_s: float, max_st: float = 2.0):
+    """Per audio-code frame: how many 10 ms pitch frames of the new speech leave the source's, i.e. are voiced where the
+    source is not, or more than max_st semitones away from it (both on the same timeline)."""
+    import numpy as np
+    n = min(len(t), len(f_new), len(f_src))
+    a, b = np.asarray(f_new[:n], float), np.asarray(f_src[:n], float)
+    both = (a > 0) & (b > 0)
+    st = np.zeros(n)
+    st[both] = np.abs(12 * np.log2(a[both] / b[both]))
+    off = ((a > 0) & (b <= 0)) | (both & (st > max_st))
+    out = np.zeros(n_frames, int)
+    idx = np.clip((np.asarray(t[:n]) / frame_s).astype(int), 0, n_frames - 1)
+    np.add.at(out, idx[off], 1)
+    return out
+
+
+def stretches(mask) -> list[tuple[int, int]]:
+    """(start, end) of each run of True."""
+    import numpy as np
+    m = np.r_[False, np.asarray(mask, bool), False].astype(int)
+    d = np.flatnonzero(np.diff(m))
+    return list(zip(d[::2], d[1::2]))
 
 
 def guided(c_logits, u_logits, weights, mask_id: int):
@@ -223,6 +262,8 @@ def main() -> None:
     ap.add_argument("--fix_spots", type=float, help="also re-make frames where the text disagrees with v1's code below this")
     ap.add_argument("--fix_grow", type=int, default=1, help="widen those spots by N frames on each side")
     ap.add_argument("--fix_passes", type=int, default=4, help="passes used to find them")
+    ap.add_argument("--repair", type=int, default=0, help="re-make the frames where the pitch leaves the source, N times")
+    ap.add_argument("--repair_st", type=float, default=2.0, help="pitch farther than this from the source (semitones)")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -256,6 +297,38 @@ def main() -> None:
         ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
     if (a.text_guidance is None) != (a.prompt_guidance is None) or (a.text_guidance is not None and (step_w or layer_w or a.class_temperature > 0)):
         ap.error("--text_guidance and --prompt_guidance go together, with --class_temperature 0 and no other guidance option")
+
+    def decode_raw(tokens):
+        return model.audio_tokenizer.decode(tokens.unsqueeze(0)).audio_values[0, 0].float().cpu().numpy()
+
+    def repair(tokens, start, x, it, inputs, split, half):
+        """Re-make the stretches where the new speech's pitch leaves the source's (see --repair)."""
+        mask_id, frames = model.config.audio_mask_id, tokens.shape[1]
+        made0 = start[0] == mask_id  # first-codebook codes OmniVoice made itself
+        _, f_src = pitch_10ms(x, sr, it["speaker"])
+        t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
+        off = off_source(t, f, f_src, frames, hop / sr, a.repair_st)
+        first = int(off.sum())
+        base = a.seed + zlib.crc32(it["id"].encode())
+        for k in range(a.repair):
+            bad = off > 0
+            if not bad.any():
+                break
+            trial = tokens.clone()
+            b = torch.from_numpy(bad)
+            trial[1:, b] = mask_id
+            trial[0, b & made0] = mask_id
+            torch.manual_seed(base + 7919 * (k + 1))
+            with half:
+                new = fill(model, inputs, trial, cfg, layer_w, step_w, split)
+            t2, f2 = pitch_10ms(decode_raw(new), sr, it["speaker"])
+            off2 = off_source(t2, f2, f_src, frames, hop / sr, a.repair_st)
+            for s0, e0 in stretches(bad):
+                if off2[s0:e0].sum() < off[s0:e0].sum():
+                    tokens[:, s0:e0] = new[:, s0:e0]
+            t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
+            off = off_source(t, f, f_src, frames, hop / sr, a.repair_st)
+        return tokens, f"; pitch off the source in {first} -> {int(off.sum())} frames of 10 ms"
 
     def rebuild(part: list[dict]) -> None:
         for it in part:
@@ -291,12 +364,15 @@ def main() -> None:
                     codes[:, torch.from_numpy(widen(d < a.fix_spots, a.fix_grow))] = model.config.audio_mask_id
                 with half:
                     tokens = fill(model, inputs, codes, cfg, layer_w, step_w, split)
+                note = ""
+                if a.repair:
+                    tokens, note = repair(tokens, codes, x, it, inputs, split, half)
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
             path = a.out / f"{it['id']}.wav"
             tmp = path.with_name(path.stem + ".part.wav")
             sf.write(tmp, np.asarray(wav, np.float32), sr)
             tmp.replace(path)
-            print(f"{it['id']} {len(wav) / sr:.1f} s in {time.time() - t0:.1f} s", flush=True)
+            print(f"{it['id']} {len(wav) / sr:.1f} s in {time.time() - t0:.1f} s{note}", flush=True)
 
     if a.jobs <= 1:
         rebuild(todo)

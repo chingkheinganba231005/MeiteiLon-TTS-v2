@@ -63,3 +63,15 @@ def test_two_rows_with_a_row_without_the_prompt():
     assert (batch[1, :, short:] == -1).all() and not audio_mask[1, short:].any() and audio_mask[1, short - frames:short].all()
     assert attention[1, 0, :short, :short].all() and not attention[1, 0, :short, short:].any()
     assert attention[1, 0, short, short] and not attention[1, 0, short, 0]
+
+
+def test_off_source_counts_added_voicing_and_far_pitch_per_frame():
+    import numpy as np
+    from meiteilon2.omni.rebuild import off_source, stretches
+    t = np.arange(12) * 0.01 + 0.005            # 10 ms pitch frames; audio-code frames of 40 ms
+    src = np.array([0, 0, 200, 200, 200, 200, 200, 200, 0, 0, 0, 0], float)
+    new = np.array([0, 150, 200, 210, 200, 400, 200, 200, 0, 0, 180, 0], float)
+    # frame 0: voicing added at 10 ms; frame 1: pitch an octave up at 50 ms (210 Hz is 0.8 st: fine); frame 2: added at 100 ms
+    assert off_source(t, new, src, 3, 0.04, 2.0).tolist() == [1, 1, 1]
+    assert off_source(t, src, src, 3, 0.04, 2.0).tolist() == [0, 0, 0]
+    assert stretches([False, True, True, False, True]) == [(1, 3), (4, 5)]
