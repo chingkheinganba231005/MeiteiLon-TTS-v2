@@ -1331,3 +1331,41 @@ Against v1 the bundle is ahead on every line but the tone gap (-0.13 st, not sur
 the source's 2.25 st to 1.76 in the rebuild (the speaker's 2.29; v1's 2.14). Against OmniVoice with the same prompts it is
 ahead or level on every line but naturalness (-0.006), clarity (-0.001) and recognizer word errors (-0.002), none sure.
 
+## 34. The most typical melody and the male tones
+
+Which part of the bundle lowers the male voice's tone gap? The male dev sentences rebuilt from four sources (same settings;
+the typical-of-8 source with the speakers' rate three times, with three seeds):
+
+| male, 20 dev sentences | source tone gap | rebuilt | change | pitch error, source / rebuilt (cents) |
+|---|---|---|---|---|
+| one draw (the final settings) | 2.22 | 2.07 | -0.15 | 296.7 / 298.8 |
+| one draw, speakers' rate | 2.09 | 2.03 | -0.06 | 301.4 / 297.6 |
+| typical of 8 | 2.15 | 1.69 | -0.46 | 285.5 / 307.5 |
+| typical of 8, speakers' rate | 2.25 | 1.76 / 1.56 / 1.55 | -0.49 to -0.70 | 284.7 / 290.1, 295.3, 288.7 |
+
+(Speaker: 2.29; v1: 2.14 and 283.8 cents.) The rate is harmless; the typical-of-8 choice is what the rebuild flattens.
+The loss is in the 8 sentences that are not read aloud (emotions, names, assistant commands: speaker 1.49, typical of 8
+with the rate 2.34 before the rebuild, 0.99 to 1.44 after). On the 12 read-aloud ones (speaker 2.90) it is 2.19 before and
+1.94 to 2.02 after, against 2.25 and 2.26 for one draw and 2.04 and 1.88 for one draw at the speakers' rate. The 300 test
+sentences are all read aloud. The rebuilt male pitch error moves by up to 20 cents between similar sources and by about 3
+between seeds, so these 20 sentences cannot separate the sources on it.
+
+## 35. v1's silence kept in the male pauses
+
+With the male voice, only v1's voiced frames are kept (section 23), so OmniVoice makes every other frame, pauses included,
+and now and then it voices one of them. `--keep_quiet 35` also keeps v1's first-codebook codes where its clip is more than
+35 dB below its loudest frame (a quarter of the male frames; 59 % are voiced). The 20 male dev sentences, against the bundle
+of section 33:
+
+| male, 20 dev sentences | naturalness | clarity | pitch error | contour error | tone gap | position error | voicing added |
+|---|---|---|---|---|---|---|---|
+| speaker | 3.76 | 3.24 | | | 2.29 | | |
+| v1 | 3.39 | 3.21 | 283 | 3.54 | 2.14 | 0.47 | |
+| OmniVoice, same prompts | 3.95 | 3.25 | 341 | 3.85 | 1.45 | 0.66 | |
+| the bundle | **4.04** | 3.24 | 291 | 3.34 | 1.76 | **0.35** | 5.9 % |
+| v1's silence kept | 3.99 | 3.21 | **282** | **3.27** | 1.91 | 0.47 | 4.3 % |
+
+("Voicing added": frames voiced in the rebuild but not in its source.) The melody lines move the right way, none surely, but
+naturalness falls surely (-0.05; interval -0.10 to -0.005), and naturalness is the closest line against OmniVoice. Not
+used.
+

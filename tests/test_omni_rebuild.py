@@ -75,3 +75,14 @@ def test_off_source_counts_added_voicing_and_far_pitch_per_frame():
     assert off_source(t, new, src, 3, 0.04, 2.0).tolist() == [1, 1, 1]
     assert off_source(t, src, src, 3, 0.04, 2.0).tolist() == [0, 0, 0]
     assert stretches([False, True, True, False, True]) == [(1, 3), (4, 5)]
+
+
+def test_quiet_frames_marks_only_the_pauses():
+    import pytest
+    np = pytest.importorskip("numpy")
+    from meiteilon2.omni.rebuild import quiet_frames
+    hop = 960
+    x = np.concatenate([np.full(2 * hop, 1e-4), np.sin(np.arange(3 * hop) / 5.0) * 0.5, np.full(hop, 1e-3),
+                        np.sin(np.arange(2 * hop) / 3.0) * 0.05])
+    q = quiet_frames(x, 8, hop, 35)
+    assert q.tolist() == [True, True, False, False, False, True, False, False]

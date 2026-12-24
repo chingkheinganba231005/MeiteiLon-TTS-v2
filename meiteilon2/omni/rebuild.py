@@ -16,7 +16,9 @@ Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
 keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them. `--voiced_dir DIR` keeps v1's codes
 only at the frames DIR/<id>.npy marks as voiced (one bool per frame), where all of the melody is, and lets OmniVoice make
 the consonants and pauses; `--voiced_grow N` widens (or, below 0, narrows) the voiced stretches by N frames on each side,
-and `--voiced_speakers M` does this only for the listed voices (FINDINGS section 23: it lifts the male voice's clarity).
+and `--voiced_speakers M` does this only for the listed voices (FINDINGS section 23: it lifts the male voice's clarity);
+`--keep_quiet DB` still keeps v1's codes where its clip is more than DB below its loudest frame (pauses), so that
+OmniVoice makes only the unvoiced speech sounds there, not sound in the pauses (section 35).
 `--fix_spots -2` also hands OmniVoice the frames where the text disagrees with v1's first-codebook code (OmniVoice's
 log-probability of the code with the text and prompt, minus without them, is below -2; widened by `--fix_grow` frames):
 where v1 has probably said something other than the text (FINDINGS section 27). It costs `--fix_passes` more passes.
@@ -167,6 +169,14 @@ def disagreement(model, inputs: dict, start, passes: int = 4):
     return out.numpy()
 
 
+def quiet_frames(x: np.ndarray, frames: int, hop: int, below_db: float) -> np.ndarray:
+    """Frames (hop samples each) whose loudness is more than below_db under the clip's loudest frame."""
+    import numpy as np
+    x = np.pad(np.asarray(x, np.float64), (0, max(0, frames * hop - len(x))))[: frames * hop]
+    db = 10 * np.log10(np.mean(x.reshape(frames, hop) ** 2, 1) + 1e-12)
+    return db < db.max() - below_db
+
+
 def fill(model, inputs: dict, start, cfg, layer_guidance: list[float] | None = None,
          step_guidance: list[float] | None = None, split: tuple[dict, float, float] | None = None,
          pitch_guidance: float = 0.0):
@@ -268,6 +278,8 @@ def main() -> None:
     ap.add_argument("--voiced_dir", type=Path, help="keep v1's codes only at the voiced frames marked in DIR/<id>.npy")
     ap.add_argument("--voiced_speakers", nargs="*", help="only these voices (default: all)")
     ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
+    ap.add_argument("--keep_quiet", type=float, default=None,
+                    help="with --voiced_dir: also keep v1's codes where its clip is this many dB below its loudest frame")
     ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
     ap.add_argument("--trail_pad", type=float, default=None, help="silence after the speech instead, seconds (at most --pad)")
     ap.add_argument("--t_shift", type=float, default=0.1, help="OmniVoice's step schedule shift")
@@ -378,6 +390,8 @@ def main() -> None:
                 if a.voiced_dir and (not a.voiced_speakers or it["speaker"] in a.voiced_speakers):
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
                     v = widen(np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]], a.voiced_grow)
+                    if a.keep_quiet is not None:
+                        v = v | quiet_frames(x, codes.shape[1], hop, a.keep_quiet)
                     codes[:, torch.from_numpy(~v)] = model.config.audio_mask_id
                 key = f'{it["speaker"]}_{(it.get("style") or "").upper()}'
                 key = key if key in prompts else it["speaker"]
