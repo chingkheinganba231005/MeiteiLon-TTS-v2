@@ -25,6 +25,8 @@ without the prompt; equal weights are the usual `--guidance`).
 frames where it leaves the source: voiced where the source is not, or more than `--repair_st` semitones away from it.
 There codebooks 1-7 (and codebook 0 where OmniVoice made it) are hidden and filled again with new randomness; each
 re-made stretch is kept only if it then leaves the source less. Only the source is compared, never a recording.
+A model trained with the pitch input (train.py --pitch, omni/pitch.py) is given the source's pitch for every frame, and the
+speaker prompt's own pitch for the prompt; `--no_pitch` gives it none.
 """
 from __future__ import annotations
 
@@ -264,6 +266,7 @@ def main() -> None:
     ap.add_argument("--fix_passes", type=int, default=4, help="passes used to find them")
     ap.add_argument("--repair", type=int, default=0, help="re-make the frames where the pitch leaves the source, N times")
     ap.add_argument("--repair_st", type=float, default=2.0, help="pitch farther than this from the source (semitones)")
+    ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
     a = ap.parse_args()
 
     torch.set_num_threads(1 if a.jobs > 1 else a.threads)
@@ -273,6 +276,12 @@ def main() -> None:
         tok_dir.symlink_to(Path(a.audio_tokenizer).resolve(), target_is_directory=True)
     model = OmniVoice.from_pretrained(str(model_dir), device_map="cpu", dtype=torch.float32)
     model.eval()
+    from .pitch import frame_pitch, has_pitch, load_pitch
+    use_pitch = has_pitch(model_dir)
+    if use_pitch:
+        load_pitch(model, model_dir)
+    use_pitch = use_pitch and not a.no_pitch
+    prompt_pitch = {}
     if a.style_labels:
         allow_free_labels()
     refs = json.loads((a.refs_dir / "refs.json").read_text(encoding="utf-8"))
@@ -330,6 +339,10 @@ def main() -> None:
             off = off_source(t, f, f_src, frames, hop / sr, a.repair_st)
         return tokens, f"; pitch off the source in {first} -> {int(off.sum())} frames of 10 ms"
 
+    def pitch_of(wav, n_frames: int, speaker: str):
+        x16 = librosa.resample(np.asarray(wav, np.float32), orig_sr=sr, target_sr=16000)
+        return frame_pitch(x16, n_frames, speaker)
+
     def rebuild(part: list[dict]) -> None:
         for it in part:
             torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
@@ -348,7 +361,13 @@ def main() -> None:
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
                     v = widen(np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]], a.voiced_grow)
                     codes[:, torch.from_numpy(~v)] = model.config.audio_mask_id
-                p = prompts.get(f'{it["speaker"]}_{(it.get("style") or "").upper()}', prompts[it["speaker"]])
+                key = f'{it["speaker"]}_{(it.get("style") or "").upper()}'
+                key = key if key in prompts else it["speaker"]
+                p = prompts[key]
+                if use_pitch:
+                    if key not in prompt_pitch:  # the prompt as its codes say it, so the frames line up exactly
+                        prompt_pitch[key] = pitch_of(decode_raw(p.ref_audio_tokens), p.ref_audio_tokens.shape[1], key[0])
+                    model.pitch_ctx = (prompt_pitch[key], pitch_of(x, codes.shape[1], it["speaker"]))
                 inputs = model._prepare_inference_inputs(
                     frontend_text(it["text"]), codes.shape[1], p.ref_text, p.ref_audio_tokens, _resolve_language("mni"),
                     label(it["speaker"], it.get("style")) if a.style_labels else None, cfg.denoise)
