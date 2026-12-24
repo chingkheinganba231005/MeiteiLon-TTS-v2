@@ -11,7 +11,8 @@ REFS_DIR/refs.json has a prompt per speaker ("F", "M"); a key such as "F_CONV" g
 their own prompt. V1_DIR holds <id>.wav (or .mp3, .flac). The new clip keeps the timing of the old one (only silences
 longer than half a second are cut, 0.1 s of silence is kept at each edge, and OmniVoice pads another 0.1 s on each side;
 `--pad 0` leaves the edges as short as the recordings', but naturalness, clarity and melody match then score lower,
-FINDINGS section 22). Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
+FINDINGS section 22; `--trail_pad 0` takes back only the pad after the speech, which they do not miss, section 33).
+Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
 keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them. `--voiced_dir DIR` keeps v1's codes
 only at the frames DIR/<id>.npy marks as voiced (one bool per frame), where all of the melody is, and lets OmniVoice make
 the consonants and pauses; `--voiced_grow N` widens (or, below 0, narrows) the voiced stretches by N frames on each side,
@@ -268,6 +269,7 @@ def main() -> None:
     ap.add_argument("--voiced_speakers", nargs="*", help="only these voices (default: all)")
     ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
     ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
+    ap.add_argument("--trail_pad", type=float, default=None, help="silence after the speech instead, seconds (at most --pad)")
     ap.add_argument("--t_shift", type=float, default=0.1, help="OmniVoice's step schedule shift")
     ap.add_argument("--layer_penalty", type=float, default=5.0, help="how strongly lower codebooks are filled first")
     ap.add_argument("--position_temperature", type=float, default=5.0, help="randomness in which codes are filled first")
@@ -403,6 +405,11 @@ def main() -> None:
                 if a.repair:
                     tokens, note = repair(tokens, codes, x, it, inputs, split, half)
                 wav = model._decode_and_post_process(tokens, p.ref_rms, cfg)
+                if a.trail_pad is not None and a.trail_pad < a.pad:  # the pad is exact zeros: cut part of it back
+                    wav = np.asarray(wav, np.float32).reshape(-1)
+                    cut = int(round((a.pad - a.trail_pad) * sr))
+                    assert not np.any(wav[-cut:]), "the end of the clip is not OmniVoice's silent pad"
+                    wav = wav[:-cut]
             path = a.out / f"{it['id']}.wav"
             tmp = path.with_name(path.stem + ".part.wav")
             sf.write(tmp, np.asarray(wav, np.float32), sr)

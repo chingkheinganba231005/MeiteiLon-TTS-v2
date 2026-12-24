@@ -1,0 +1,152 @@
+{
+ "measured_on": "items.json",
+ "groups": {
+  "reading": [
+   "BOOK",
+   "NEWS",
+   "WIKI",
+   "CONV"
+  ],
+  "other": "every other style"
+ },
+ "ratio": {
+  "F other": 0.9905,
+  "F reading": 1.005,
+  "M other": 0.9905,
+  "M reading": 0.9847
+ },
+ "whole_clip_ratio": {
+  "F other": 0.9742,
+  "F reading": 0.9913,
+  "M other": 0.9853,
+  "M reading": 0.9678
+ },
+ "clips": {
+  "F other": 500,
+  "F reading": 614,
+  "M other": 418,
+  "M reading": 615
+ },
+ "by_style": {
+  "F ALEXA": [
+   0.972,
+   22
+  ],
+  "F ANGER": [
+   0.975,
+   36
+  ],
+  "F BB": [
+   1.018,
+   7
+  ],
+  "F BOOK": [
+   1.008,
+   95
+  ],
+  "F CONV": [
+   1.004,
+   202
+  ],
+  "F DIGI": [
+   1.002,
+   7
+  ],
+  "F DISGUST": [
+   1.021,
+   36
+  ],
+  "F FEAR": [
+   1.019,
+   35
+  ],
+  "F HAPPY": [
+   0.959,
+   37
+  ],
+  "F NEWS": [
+   0.985,
+   121
+  ],
+  "F PROPER NOUN": [
+   0.987,
+   252
+  ],
+  "F SAD": [
+   1.002,
+   30
+  ],
+  "F SURPRISE": [
+   0.967,
+   33
+  ],
+  "F UMANG": [
+   1.005,
+   5
+  ],
+  "F WIKI": [
+   1.01,
+   196
+  ],
+  "M ALEXA": [
+   1.046,
+   22
+  ],
+  "M ANGER": [
+   1.002,
+   37
+  ],
+  "M BB": [
+   0.938,
+   14
+  ],
+  "M BOOK": [
+   0.998,
+   73
+  ],
+  "M CONV": [
+   1.001,
+   182
+  ],
+  "M DIGI": [
+   0.934,
+   8
+  ],
+  "M DISGUST": [
+   0.967,
+   35
+  ],
+  "M FEAR": [
+   1.002,
+   38
+  ],
+  "M HAPPY": [
+   0.971,
+   41
+  ],
+  "M NEWS": [
+   0.95,
+   131
+  ],
+  "M PROPER NOUN": [
+   0.984,
+   140
+  ],
+  "M SAD": [
+   1.021,
+   34
+  ],
+  "M SURPRISE": [
+   0.987,
+   41
+  ],
+  "M UMANG": [
+   1.049,
+   8
+  ],
+  "M WIKI": [
+   0.986,
+   229
+  ]
+ }
+}

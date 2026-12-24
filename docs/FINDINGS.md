@@ -1266,3 +1266,68 @@ difference added G times), 6 dev sentences with the final settings, same timelin
 The model learns to use the pitch only weakly: with the first codebook visible, the pitch adds little that the loss can
 see in 280 steps, and guidance cannot make much of a small difference. Trial 4 stays; the code stays for a longer run.
 
+## 33. Edges, speaking rate and the most typical melody (dev sentences)
+
+**Two settings that move the pitch error but cost elsewhere** (40 dev sentences, against the final settings `t4tp_vm`):
+
+| | pitch error (cents) | naturalness (UTMOS) | other lines |
+|---|---|---|---|
+| final settings, 16 steps | 254 | 4.01 | |
+| 32 steps | 248 | 4.03 | flatter: pitch movement 3.29 st (3.43), tone gap 1.71 (1.94), **syllable height match -0.058, worse** |
+| frames that leave the source given v1's own codes (all eight codebooks) | 244 | **3.82, worse** | **recognizer errors worse**, height match worse |
+
+Neither is used: the pitch error follows the source again only where the clip goes back to sounding like v1.
+
+**Where the length goes.** Silence before and after the speech (energy within 35 dB of the clip's loudest frame), and
+the length against the recordings':
+
+| | female: lead / trail (s) | female: whole clip / speech only | male: lead / trail (s) | male: whole clip / speech only |
+|---|---|---|---|---|
+| recordings | 0.09 / 0.10 | 1.000 / 1.000 | 0.07 / 0.17 | 1.000 / 1.000 |
+| v1 | 0.10 / 0.11 | 1.020 / 1.019 | 0.07 / 0.09 | 0.992 / 1.005 |
+| source melody (v1 with the corrections) | 0.09 / 0.10 | 1.007 / 1.007 | 0.07 / 0.09 | 0.978 / 0.990 |
+| final settings | 0.19 / 0.20 | 1.031 / 1.005 | 0.18 / 0.18 | 1.008 / 0.988 |
+| OmniVoice, same prompts | 0.30 / 0.16 | 0.773 / 0.731 | 0.26 / 0.17 | 0.945 / 0.911 |
+
+The new voice speaks exactly as long as its source; the extra length is OmniVoice's 0.1 s pad of silence on each side
+(exact zeros, so it can be cut back exactly). Cutting it, against the same clips with it:
+
+| pad cut | naturalness (UTMOS) | word errors (Whisper) | length line |
+|---|---|---|---|
+| both sides | **-0.024, worse** | **-0.010, worse** | +0.005 |
+| before the speech | **-0.017, worse** | **-0.010, worse** | +0.006 |
+| after the speech | -0.003 | 0 | +0.006 |
+
+The naturalness predictor and the recognizer want the silence before the speech, not the one after it.
+`rebuild.py --trail_pad 0` cuts only the pad after the speech.
+
+**v1's speaking rate.** `baselines/v1_rate.py` sets the time v1's duration model gives each text, from its first syllable
+to its last, against the same span in the recording (the forced-alignment syllable spans of the melody features), on the
+2,147 Rasa clips v1 was not trained on, per speaker and style group (`assets/v1_rate.json`):
+
+| v1 against the speaker | female, read-aloud styles | female, other styles | male, read-aloud styles | male, other styles |
+|---|---|---|---|---|
+| speech only | 1.005 | 0.990 | 0.985 | 0.990 |
+| whole clip | 0.991 | 0.974 | 0.968 | 0.985 |
+| clips | 614 | 500 | 615 | 418 |
+
+v1 speaks within 1.5 % of the speakers' rate; most of what it lacks in whole-clip length is silence at the edges.
+`V1TTS.rate` divides v1's durations by these ratios, so the source speaks at the speakers' measured rate.
+
+**The bundle: the most typical of 8 melody draws, the speakers' rate, no pad after the speech** (`t4tp_vm_d8r`,
+otherwise the final settings), 40 dev sentences:
+
+| line | v1 | OmniVoice, same prompts | final settings | the bundle |
+|---|---|---|---|---|
+| naturalness (UTMOS) | 3.41 | 4.02 | 4.01 | 4.02 |
+| clips below 3.0 | 0.17 | 0.00 | 0.03 | 0.00 |
+| clarity (DNSMOS) | 3.26 | 3.28 | 3.26 | 3.27 |
+| character errors (MeiteiLon STT) | 0.049 | 0.033 | 0.034 | 0.032 |
+| pitch error (cents) | 245 | 329 | 254 | 244 |
+| syllable contour error (st) | 3.00 | 3.65 | 3.02 | 2.89 |
+| length against the recordings | 1.01 | 0.85 | 1.02 | 1.01 |
+
+Against v1 the bundle is ahead on every line but the tone gap (-0.13 st, not sure): the male voice's tone gap falls from
+the source's 2.25 st to 1.76 in the rebuild (the speaker's 2.29; v1's 2.14). Against OmniVoice with the same prompts it is
+ahead or level on every line but naturalness (-0.006), clarity (-0.001) and recognizer word errors (-0.002), none sure.
+

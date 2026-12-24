@@ -99,6 +99,11 @@ class V1TTS:
     # Draw this many pitch plans (each with the correction and the scaling above) and speak the one closest to their mean
     # shape (each plan's own mean removed): the most typical of the draws. 1 = a single draw, as v1 does.
     plan_draws = 1
+    # v1's speaking rate: durations are multiplied by this (1 = v1's own timing; 0.99 = 1 % faster).
+    length_scale = 1.0
+    # Or per speaker and style group, from v1_rate.py: {"F reading": v1's length over the speaker's, ...}; durations are
+    # then divided by the item's ratio, so v1 takes as long as the speaker.
+    rate: dict | None = None
     # Optional: (this object, TokenSequence, v1's text output, the prosody graph's inputs, speaker, style) -> semitones to add
     # to each frame of the sentence's finished speech, applied after the vocoder by Praat's overlap-add (tone/pitch_edit.py;
     # its PitchPlan is one). `pitch_expand` then scales the clip's pitch around its mean (1 = as is).
@@ -140,7 +145,7 @@ class V1TTS:
         N = len(ts)
         feeds = {k: getattr(ts, k)[None].astype(np.int64) for k in TOKEN_KEYS}
         feeds.update(speaker=np.array([spk], np.int64), style=np.array([sty], np.int64),
-                     length_scale=np.array([1.0], np.float32))
+                     length_scale=np.array([getattr(self, "_length", self.length_scale)], np.float32))
         text = self._run("text", feeds)
         dur = np.rint(text["durations"].reshape(-1)[:N]).astype(np.int64)
         idx = np.repeat(np.arange(N), dur)
@@ -217,6 +222,10 @@ class V1TTS:
         rng = np.random.default_rng(s["seed"] if seed is None else seed)
         n_steps = n_steps or s["n_steps"]
         spk, sty = self._index(self.meta["speakers"], speaker), self._index(self.meta["styles"], style)
+        self._length = self.length_scale
+        if self.rate:
+            from .v1_rate import group
+            self._length = self.length_scale / self.rate[f"{speaker.upper()} {group(style)}"]
         parts, self.trace, offset = [], [], 0
         sents = split_sentences(normalize_text(text))
         if not sents:
