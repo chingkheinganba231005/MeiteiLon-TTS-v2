@@ -1416,3 +1416,40 @@ rebuild), against draw 0 (95 % intervals in brackets):
 Draws of the same melody differ little in clarity (the best of four is only 0.05 above draw 0), and none of the other judges
 finds the clearer one. So more draws are not used.
 
+## 38. Where the new voice is less clear than OmniVoice
+
+The 116 test sentences of section 31's run (the settings are still chosen on the dev sentences; this only looks at why).
+
+**A small shift almost everywhere, not a few bad clips.** The new voice is below OmniVoice's clarity (DNSMOS) in 65 of
+the 116 sentences, by 0.021 at the median (0.018 with the top and bottom tenth left out).
+
+**It follows v1's clarity, sentence style by sentence style** (DNSMOS; OmniVoice is about level across styles):
+
+| voice, style (sentences) | recordings | v1 | OmniVoice | new voice |
+|---|---|---|---|---|
+| female, book (8) | 3.45 | 3.48 | 3.37 | **3.49** |
+| female, conversation (8) | 3.43 | 3.36 | 3.36 | 3.37 |
+| female, news (10) | 3.34 | 3.30 | **3.41** | 3.31 |
+| female, Wikipedia (41) | 3.39 | 3.34 | **3.44** | 3.40 |
+| male, book (6) | 3.39 | 3.37 | 3.38 | **3.40** |
+| male, conversation (3) | 3.33 | 3.33 | 3.37 | **3.42** |
+| male, news (6) | 3.41 | 3.33 | **3.39** | 3.30 |
+| male, Wikipedia (34) | 3.39 | 3.32 | **3.40** | 3.37 |
+
+Where v1 is clear, so is the new voice; on the news sentences, which the speakers and v1 read fastest (9.4 and 9.8
+characters a second), it gains nothing over v1.
+
+* **Not a duller sound.** Its long-term spectrum is within 1 dB of OmniVoice's in each band up to 6 kHz (both lose the
+  same 2 to 4 dB above it), and its voice quality (cepstral peak in the voiced frames) is OmniVoice's.
+* **Partly chance.** The 10 sentences furthest behind, rebuilt with two other seeds: clarity 3.235 becomes 3.349 and 3.283
+  (OmniVoice 3.477). One sentence's clarity moves by 0.08 from seed to seed, but these sentences stay behind.
+* **No judge outside the scorecard hears the difference between seeds.** Across the seeds of each sentence, clarity's
+  correlation with SQUIM's PESQ is -0.03, with its STOI -0.16, with DNSMOS P.808 -0.08 and with how likely OmniVoice finds
+  the clip given its text and speaker (`model_ll.py`) +0.11. Picking the seed by any of them gives 3.27 to 3.31, against
+  3.29 for any one seed. So the rebuild does not pick among seeds.
+
+**The extra recognition errors are v1's.** Of the characters the new voice gets wrong and OmniVoice gets right, 25 of 27
+(IndicConformer) and 39 of 39 (MeiteiLon STT) are in sentences where v1 also errs: v1's way of saying a word that the
+rebuild keeps (section 27's spots catch only some). For example ꯃꯊꯛꯇ said without its ꯊ (in two sentences),
+ꯍꯦꯂꯤꯑꯣꯗꯣꯔꯁ with ꯤꯑꯣ run together, and ꯚ said as ꯕ.
+
