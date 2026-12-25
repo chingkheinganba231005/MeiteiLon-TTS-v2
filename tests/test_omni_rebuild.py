@@ -95,6 +95,20 @@ def test_far_from_line_counts_only_far_pitch_where_the_source_is_unvoiced_unless
     blip = np.array([100, 100, 100, 100, 100, 400, 100, 100, 100, 100, 100, 100], float)
     assert far_from_line(t, blip, blip, 3, 0.04, 6.0, voiced=True).tolist() == [0, 1, 0]
     assert far_from_line(t, np.full(12, 100.0), blip, 3, 0.04, 6.0, voiced=True).tolist() == [0, 0, 0]
+    # both: the 400 Hz step at 10 ms counts against the source's own 100 Hz there; the source's own blip is left alone
+    assert far_from_line(t, new, src, 3, 0.04, 6.0, both=True).tolist() == [1, 1, 1]
+    assert far_from_line(t, np.full(12, 100.0), blip, 3, 0.04, 6.0, both=True).tolist() == [0, 0, 0]
+    assert far_from_line(t, blip, blip, 3, 0.04, 6.0, both=True).tolist() == [0, 0, 0]
+
+
+def test_gap_cost_sums_capped_squared_gaps_where_both_are_voiced():
+    import numpy as np
+    from meiteilon2.omni.rebuild import gap_cost
+    t = np.arange(8) * 0.01 + 0.005
+    src = np.array([100, 100, 100, 100, 0, 100, 100, 100], float)
+    new = np.array([100, 200, 0, 800, 300, 100, 100, 100 * 2 ** (1 / 12)], float)
+    # 10 ms: 12 st -> 144; 30 ms: 36 st capped at 12 -> 144; 40 ms: the source is unvoiced; 70 ms: 1 st -> 1
+    assert np.allclose(gap_cost(t, new, src, 2, 0.04), [288, 1])
 
 
 def test_quiet_frames_marks_only_the_pauses():

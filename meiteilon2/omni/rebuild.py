@@ -34,6 +34,9 @@ semitones from the source's pitch line carried across the gap (mostly octave sli
 OmniVoice made it and fills codebooks 1-7 again; a stretch is kept only if it then has fewer such frames. With
 `--fix_far_codes`, a stretch the refill does not mend gets the source's own codes in all codebooks instead, if that mends it.
 `--fix_far_voiced` looks where the source is voiced too, against its pitch line smoothed by a running median.
+`--fix_far_both` looks where the source is voiced too, but only where the source's own pitch is on its smoothed line
+(within `--fix_far_src_st`), against that pitch itself; a stretch is then kept only if its pitch also comes no further
+from the source's where both are voiced.
 `--fix_far_speakers M` does this only for the listed voices.
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
 the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
@@ -116,11 +119,14 @@ def off_source(t, f_new, f_src, n_frames: int, frame_s: float, max_st: float = 2
     return out
 
 
-def far_from_line(t, f_new, f_src, n_frames: int, frame_s: float, min_st: float = 6.0, voiced: bool = False):
+def far_from_line(t, f_new, f_src, n_frames: int, frame_s: float, min_st: float = 6.0, voiced: bool = False,
+                  both: bool = False, src_st: float = 3.0):
     """Per audio-code frame: how many 10 ms pitch frames of the new speech are voiced where the source is not and more than
     min_st semitones from the source's pitch line (its log-pitch carried straight across the gap, held at the ends).
     With voiced, frames where the source is voiced count too, against the source's line smoothed by a running median over
-    +-5 steps, so that a blip in the source itself is not taken for its line."""
+    +-5 steps, so that a blip in the source itself is not taken for its line.
+    With both, frames where the source is voiced count too, against the source's own pitch there, but only where that
+    pitch is within src_st semitones of the smoothed line (a blip in the source is left alone)."""
     import numpy as np
     n = min(len(t), len(f_new), len(f_src))
     a, b = np.asarray(f_new[:n], float), np.asarray(f_src[:n], float)
@@ -136,8 +142,25 @@ def far_from_line(t, f_new, f_src, n_frames: int, frame_s: float, min_st: float 
     st = np.zeros(n)
     st[va] = np.abs(12 * (np.log2(a[va]) - line[va]))
     far = va & (st > min_st) if voiced else va & ~vb & (st > min_st)
+    if both and not voiced:  # where the source is voiced, line is its own log-pitch, so st is the gap to it
+        from scipy.ndimage import median_filter
+        on_line = vb & (np.abs(12 * (line - median_filter(line, size=11, mode="nearest"))) <= src_st)
+        far |= va & on_line & (st > min_st)
     idx = np.clip((np.asarray(t[:n]) / frame_s).astype(int), 0, n_frames - 1)
     np.add.at(out, idx[far], 1)
+    return out
+
+
+def gap_cost(t, f_new, f_src, n_frames: int, frame_s: float, cap_st: float = 12.0):
+    """Per audio-code frame: the summed squared semitone gap (capped at cap_st) between the new pitch and the source's,
+    over the 10 ms frames where both are voiced."""
+    import numpy as np
+    n = min(len(t), len(f_new), len(f_src))
+    a, b = np.asarray(f_new[:n], float), np.asarray(f_src[:n], float)
+    both = (a > 0) & (b > 0)
+    out = np.zeros(n_frames)
+    idx = np.clip((np.asarray(t[:n]) / frame_s).astype(int), 0, n_frames - 1)
+    np.add.at(out, idx[both], np.minimum(np.abs(12 * np.log2(a[both] / b[both])), cap_st) ** 2)
     return out
 
 
@@ -350,6 +373,10 @@ def main() -> None:
     ap.add_argument("--fix_far_speakers", nargs="*", help="only these voices (default: all)")
     ap.add_argument("--fix_far_voiced", action="store_true", help="look where the source is voiced too, against its "
                     "line smoothed by a running median (see far_from_line)")
+    ap.add_argument("--fix_far_both", action="store_true", help="look where the source is voiced and on its line too, "
+                    "against its own pitch, and keep a stretch only if it comes no further from the source (see far_from_line)")
+    ap.add_argument("--fix_far_src_st", type=float, default=3.0, help="with --fix_far_both: the source's pitch counts as on "
+                    "its line within this many semitones of its running median")
     ap.add_argument("--fix_far_codes", action="store_true", help="where the refill does not mend a stretch, put the source's "
                     "own codes (all codebooks) there instead")
     ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
@@ -448,7 +475,7 @@ def main() -> None:
         made0 = (start[0] == mask_id).numpy()
         _, f_src = pitch_10ms(x, sr, it["speaker"])
         t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
-        far = far_from_line(t, f, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced)
+        far = far_from_line(t, f, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced, a.fix_far_both, a.fix_far_src_st)
         bad = widen(far > 0, a.fix_far_grow)
         if spot is not None:  # the spots re-made for the text keep OmniVoice's codes
             bad &= ~spot
@@ -462,20 +489,24 @@ def main() -> None:
         with half:
             new = fill(model, inputs, trial, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
         t2, f2 = pitch_10ms(decode_raw(new), sr, it["speaker"])
-        far2 = far_from_line(t2, f2, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced)
+        far2 = far_from_line(t2, f2, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced, a.fix_far_both, a.fix_far_src_st)
         far3 = None
         if a.fix_far_codes:
             src = tokens.clone()
             src[:, b] = full[:, b]
             t3, f3 = pitch_10ms(decode_raw(src), sr, it["speaker"])
-            far3 = far_from_line(t3, f3, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced)
+            far3 = far_from_line(t3, f3, f_src, frames, hop / sr, a.fix_far, a.fix_far_voiced, a.fix_far_both, a.fix_far_src_st)
         out, refilled, put = tokens.clone(), 0, 0
+        g = g2 = g3 = None
+        if a.fix_far_both:  # also no further from the source's pitch where both are voiced
+            g, g2 = gap_cost(t, f, f_src, frames, hop / sr), gap_cost(t2, f2, f_src, frames, hop / sr)
+            g3 = gap_cost(t3, f3, f_src, frames, hop / sr) if far3 is not None else None
         for s0, e0 in stretches(bad):
             lo, hi = max(0, s0 - 1), min(frames, e0 + 1)  # the slip can sit just beside the frames changed
-            if far2[lo:hi].sum() < far[lo:hi].sum():
+            if far2[lo:hi].sum() < far[lo:hi].sum() and (g is None or g2[lo:hi].sum() <= g[lo:hi].sum()):
                 out[:, s0:e0] = new[:, s0:e0]
                 refilled += e0 - s0
-            elif far3 is not None and far3[lo:hi].sum() < far[lo:hi].sum():
+            elif far3 is not None and far3[lo:hi].sum() < far[lo:hi].sum() and (g is None or g3[lo:hi].sum() <= g[lo:hi].sum()):
                 out[:, s0:e0] = full[:, s0:e0]
                 put += e0 - s0
         return out, (f"; far pitch in {int((far > 0).sum())} frames: refilled {refilled}"
