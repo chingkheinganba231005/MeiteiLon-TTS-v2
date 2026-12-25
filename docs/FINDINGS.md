@@ -1573,3 +1573,21 @@ unvoiced frames are made entirely by OmniVoice (section 23).
 On the dev sentences the female voice's pitch error is already below v1's (198 against 206), on the 300 above it (213 against
 199). The two sets differ in style (the dev set has the emotional ones). A larger dev set in the test set's styles cannot be
 made from Rasa: its other test sentences trained the melody correction.
+
+## 43. Calmer voice prompts
+
+The two voice prompts (section 15: the training clips most typical of each speaker) are among the squeakiest clips: frames
+more than 13 semitones above the clip's median, per 1000 voiced, male 24 (more than 88 % of his training clips; median 0),
+female 11 (more than 80 %; median 1.7). OmniVoice copies a prompt's habits, so the 16 ranked candidates of each voice were
+measured, and the most typical one with no such frames and no pitch jumps over 6 semitones was taken: female
+MNI_F_CONV_02485 (rank 4 of 16, 6.9 s), male MNI_M_WIKI_02366 (rank 7, the only clean one, 11.5 s). The 40 dev sentences,
+bundle settings otherwise:
+
+| | naturalness, female / male | clarity | pitch error | syllable height / contour | tone gap | pitch movement |
+|---|---|---|---|---|---|---|
+| typical prompts | 3.99 / **4.04** | 3.27 | **244** | **0.579 / 2.89** | 1.79 | 3.12 |
+| calm prompts | **4.01** / 3.97 | 3.28 | 247 | 0.551 / 3.07 | 1.94 | 3.23 |
+| recordings | | 3.24 | | | 2.02 | 3.58 |
+
+Female octave-high frames drop (4.0 to 2.3 per 1000) and the tone gap and movement come closer to the speakers', but the
+syllable contour is surely worse and the long male prompt costs naturalness. Not used.
