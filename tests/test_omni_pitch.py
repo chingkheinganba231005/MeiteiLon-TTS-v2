@@ -55,3 +55,21 @@ def test_rows_pitch_leaves_listed_rows_without_pitch():
     am[:, 0:2] = True
     p = rows_pitch(am, (None, target, {1}))
     assert (p[0, :2] == 7).all() and torch.isnan(p[1]).all()
+
+
+def test_pitch_mlp_starts_at_zero_and_sees_voicing_and_pitch():
+    from meiteilon2.omni.pitch import STEP_FEATS, STEPS, pitch_module, step_features
+    m = pitch_module(8, "mlp")
+    p = torch.tensor([[[float("nan")] * 4, [-1.0] * 4, [10.0, 10.0, 10.5, 30.0]]])
+    assert torch.equal(m(p), torch.zeros(1, 3, 8))
+    f = step_features(p)
+    assert f.shape == (1, 3, STEPS * STEP_FEATS)
+    assert torch.equal(f[0, 0], torch.zeros(STEPS * STEP_FEATS))          # nothing given
+    one = f[0, 1].view(STEPS, STEP_FEATS)
+    assert torch.equal(one[:, 0], torch.ones(STEPS)) and torch.equal(one[:, 1:], torch.zeros(STEPS, STEP_FEATS - 1))
+    two = f[0, 2].view(STEPS, STEP_FEATS)
+    assert torch.equal(two[:, :2], torch.ones(STEPS, 2)) and not torch.equal(two[0], two[2])
+    with torch.no_grad():
+        m.net[2].weight.normal_()
+    e = m(p)
+    assert not torch.allclose(e[0, 1], e[0, 2]) and not torch.allclose(e[0, 0], e[0, 1])

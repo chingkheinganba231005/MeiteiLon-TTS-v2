@@ -13,10 +13,13 @@
                              prompt the first codebook stays visible and only the other seven are hidden
   --voiced_fill R            in this share of those, the first codebook is hidden too where the clip is unvoiced
                              (rebuild.py --voiced_dir); --spot_fill R: in this share, at a few short random spots
-                             (rebuild.py --fix_spots)
+                             (rebuild.py --fix_spots); --voiced_fill_grow N: the hidden unvoiced stretches reach 0 to N
+                             frames (drawn per sample) into the voiced ones, so where codebook 0 is hidden does not tell
+                             where the voicing starts and stops (the pitch input does)
   --pitch                    give the model each frame's pitch (omni/pitch.py; the data from omni/pitch_data.py), a new
                              table that starts at zero and learns at --pitch_lr; --pitch_drop R: share of the samples
-                             given no pitch
+                             given no pitch; --pitch_kind mlp: a small network shared by all pitches instead of the
+                             table (pitch.py)
 
   python -m meiteilon2.omni.train --train_config configs/omni/train_cpu_trial.json \
       --data_config DATA/data_config.json --output_dir RUN [--freeze_text_embeddings]
@@ -30,7 +33,7 @@ import logging
 import random
 
 
-def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0.0) -> None:
+def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0.0, voiced_grow: int = 0) -> None:
     """With probability `ratio` a training sample becomes the rebuild task: after the prompt, codebook 0 is all visible
     and a share (drawn from 0 to 1, as in OmniVoice's own masking) of codebooks 1-7 is hidden and learned. In
     `voiced_share` of those samples codebook 0 is hidden (and learned) where the clip is unvoiced, and in `spot_share` at
@@ -59,7 +62,11 @@ def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0
         r = random.random()
         if r < voiced_share and "pitch" in sample["label"]:
             pitch = np.asarray(sample["label"]["pitch"], np.float32).reshape(-1, STEPS)
-            hide0 = torch.from_numpy(~voiced_from_pitch(pitch))[p:p + n]
+            unv = ~voiced_from_pitch(pitch)
+            g = random.randint(0, voiced_grow) if voiced_grow > 0 else 0
+            for _ in range(g):  # widen the unvoiced stretches by one frame on each side
+                unv = unv | np.r_[unv[1:], False] | np.r_[False, unv[:-1]]
+            hide0 = torch.from_numpy(unv)[p:p + n]
         elif r < voiced_share + spot_share and n > 2:
             for _ in range(random.randint(1, 3)):
                 w = random.randint(2, min(8, n))
@@ -142,12 +149,14 @@ def main() -> None:
     ap.add_argument("--fill_ratio", type=float, default=0.0)
     ap.add_argument("--voiced_fill", type=float, default=0.0)
     ap.add_argument("--spot_fill", type=float, default=0.0)
+    ap.add_argument("--voiced_fill_grow", type=int, default=0)
     ap.add_argument("--pitch", action="store_true")
     ap.add_argument("--pitch_lr", type=float, default=1e-3)
     ap.add_argument("--pitch_drop", type=float, default=0.1)
+    ap.add_argument("--pitch_kind", choices=("table", "mlp"), default="table")
     a = ap.parse_args()
     if a.fill_ratio:
-        fill_practice(a.fill_ratio, a.voiced_fill, a.spot_fill)
+        fill_practice(a.fill_ratio, a.voiced_fill, a.spot_fill, a.voiced_fill_grow)
     if a.pitch:
         pitch_practice(a.pitch_drop)
         pitch_optimizer(a.pitch_lr)
@@ -163,7 +172,7 @@ def main() -> None:
         if has_pitch(config.init_from_checkpoint):
             load_pitch(model, config.init_from_checkpoint)
         else:
-            install(model)
+            install(model, a.pitch_kind)
     if a.freeze_text_embeddings:
         model.get_input_embeddings().weight.requires_grad_(False)
     for layer in list(model.llm.layers)[: a.freeze_layers]:

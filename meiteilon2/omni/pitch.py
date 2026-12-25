@@ -9,6 +9,10 @@ codebook embeddings:
     semitone from 55 Hz to 880 Hz (a voiced step mixes its two nearest rows, so the pitch is not rounded);
   * all rows start at zero, so a model with this added speaks exactly as it did before training.
 
+Or (`kind="mlp"`) a small network shared by all pitches: each step's "given" and "voiced" flags, its pitch and sines and
+cosines of it (periods of 2 to 32 semitones), through two layers into the frame embedding; the last layer starts at zero.
+A pitch row of the table learns only from the steps near its pitch; the network learns from all of them.
+
 Pitch comes from Praat with the speaker's range, the scorecard's tracker. In training it is the recording's own pitch;
 in the rebuild it is the source speech's pitch, and the speaker prompt's own pitch for the prompt frames.
 """
@@ -48,9 +52,46 @@ def voiced_from_pitch(p: np.ndarray) -> np.ndarray:
     return (np.asarray(p) >= 0).sum(-1) >= STEPS // 2
 
 
-def pitch_module(hidden: int):
+PERIODS_ST = (2.0, 4.0, 8.0, 16.0, 32.0)
+STEP_FEATS = 3 + 2 * len(PERIODS_ST)
+
+
+def step_features(p):
+    """p: (..., 4) semitones above 55 Hz, -1 unvoiced, NaN no pitch given -> (..., 4 * STEP_FEATS)."""
+    import torch
+    p = p.float()
+    given = ~torch.isnan(p)
+    voiced = given & (p >= 0)
+    st = torch.where(voiced, torch.nan_to_num(p, nan=0.0).clamp(0, SPAN_ST), torch.zeros_like(p))
+    v = voiced.float()
+    ang = [2 * math.pi * st / period for period in PERIODS_ST]
+    f = [given.float(), v, v * st / SPAN_ST] + [v * torch.sin(a) for a in ang] + [v * torch.cos(a) for a in ang]
+    return torch.stack(f, -1).flatten(-2)
+
+
+def pitch_mlp(hidden: int, width: int = 256):
     import torch
     from torch import nn
+
+    class PitchMLP(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.net = nn.Sequential(nn.Linear(STEPS * STEP_FEATS, width), nn.GELU(), nn.Linear(width, hidden))
+            nn.init.zeros_(self.net[2].weight)
+            nn.init.zeros_(self.net[2].bias)
+
+        def forward(self, p):
+            return self.net(step_features(p).to(self.net[0].weight.dtype))
+
+    return PitchMLP()
+
+
+def pitch_module(hidden: int, kind: str = "table"):
+    import torch
+    from torch import nn
+    if kind == "mlp":
+        return pitch_mlp(hidden)
+    assert kind == "table", kind
 
     class PitchEmbedding(nn.Module):
         def __init__(self):
@@ -76,8 +117,8 @@ def pitch_module(hidden: int):
     return PitchEmbedding()
 
 
-def install(model):
-    """Give an OmniVoice model the pitch input (zero at first). Returns the model."""
+def install(model, kind: str = "table"):
+    """Give an OmniVoice model the pitch input (zero at first): `kind` "table" or "mlp". Returns the model."""
     from omnivoice.models.omnivoice import OmniVoice
 
     if getattr(model, "pitch_embed", None) is not None:
@@ -99,7 +140,7 @@ def install(model):
 
     import torch
     assert isinstance(model, OmniVoice)
-    model.add_module("pitch_embed", pitch_module(model.audio_embeddings.embedding_dim))
+    model.add_module("pitch_embed", pitch_module(model.audio_embeddings.embedding_dim, kind))
     model.__class__ = PitchOmniVoice
     model._pitch_now = None
     model.pitch_ctx = None
@@ -130,12 +171,20 @@ def rows_pitch(audio_mask, ctx):
     return out
 
 
-def has_pitch(model_dir) -> bool:
+def pitch_kind(model_dir) -> str | None:
+    """"table", "mlp", or None for a model without the pitch input."""
     from pathlib import Path
     from safetensors import safe_open
     f = Path(model_dir) / "model.safetensors"
     with safe_open(str(f), "pt") as s:
-        return any(k.startswith("pitch_embed.") for k in s.keys())
+        keys = [k for k in s.keys() if k.startswith("pitch_embed.")]
+    if not keys:
+        return None
+    return "mlp" if any(k.startswith("pitch_embed.net.") for k in keys) else "table"
+
+
+def has_pitch(model_dir) -> bool:
+    return pitch_kind(model_dir) is not None
 
 
 def load_pitch(model, model_dir) -> None:
@@ -143,7 +192,7 @@ def load_pitch(model, model_dir) -> None:
     from pathlib import Path
     import torch
     from safetensors import safe_open
-    install(model)
+    install(model, pitch_kind(model_dir))
     with safe_open(str(Path(model_dir) / "model.safetensors"), "pt") as s:
         state = {k.split(".", 1)[1]: s.get_tensor(k) for k in s.keys() if k.startswith("pitch_embed.")}
     model.pitch_embed.load_state_dict({k: v.to(torch.float32) for k, v in state.items()})
