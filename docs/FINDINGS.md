@@ -1626,3 +1626,46 @@ correlation and syllable height. In the female voice the correction places the m
 about 0.75 to 0.8 of the source's movement (186 cents with the movement scaled, against v1's 197). In the male voice it does
 not reach the speech: correlation 0.683 against 0.682, so the wider movement only costs error (about 0.9 of it is
 needed just to match v1).
+
+## 45. A pitch encoder shared by all pitches, with masks that hide where the voicing is (CPU trial 7)
+
+Trial 6's pitch table learned weakly (section 32). Two reasons are likely. A table row per third of a semitone sees few
+examples per row in 4 hours of speech. And in its voiced-fill samples the hidden frames were exactly the unvoiced ones, so
+the mask itself told the model where the voicing stopped and started; the pitch input had nothing left to add there.
+
+Trial 7 changes both. The pitch goes through a small network shared by all pitches (`omni/pitch.py`, kind `mlp`): for each
+10 ms step a given flag, a voiced flag, the height in semitones above 55 Hz and its sine and cosine at periods of 2, 4, 8, 16
+and 32 semitones, so 52 numbers per 40 ms frame, then 52 → 256 → 1024 with the last layer starting at zero (the model first
+speaks exactly as trial 4). In the voiced-fill samples, now half of the rebuild samples (`--voiced_fill 0.5`), the hidden
+stretches of the first codebook are the unvoiced frames widened by 0, 1 or 2 frames on each side, drawn per sample
+(`--voiced_fill_grow 2`), so the mask no longer shows where the voicing is: the model has to take that from the pitch. A
+quarter are at a few random spots (`--spot_fill 0.25`). From trial 4, 280 steps on the same 4.1 hours of Rasa, the new
+network at 1e-3, the rest at 2e-5. 72 minutes on 4 CPUs.
+
+The first run was cut at step 255 by a restart of the machine, with nothing saved; its memory had crept from 8.5 to 12.9 GB
+(trials 4 and 6 crept the same way). The second run used jemalloc as the memory allocator and stayed between 7.0 and 9.4 GB.
+
+**Against trial 4** with everything else the same (the bundle's options, the dev source `d8r`), on 47 dev150 sentences (a
+quarter of the set plus the 12 the trial 4 run had already made; 21 female, 26 male):
+
+| | trial 4 | trial 7 | trial 7 against trial 4 (95 % interval) | source | v1 |
+|---|---|---|---|---|---|
+| pitch error (cents) | 237.9 | 236.5 | +1.5 (-8.3 to +12.6), not sure | 225.0 | 224.0 |
+| female / male | 189.0 / 277.4 | 192.8 / 271.7 | | 184.5 / 257.7 | 186.0 / 254.8 |
+| melody match | 0.693 | 0.712 | +0.019 (-0.005 to +0.044), not sure | 0.737 | 0.714 |
+| syllable height match | 0.600 | 0.628 | +0.027 (-0.002 to +0.058), not sure | 0.630 | 0.611 |
+| syllable contour error (st) | 2.80 | 2.79 | +0.01, not sure | 2.68 | 2.68 |
+| naturalness (UTMOS) | 4.037 | 4.044 | +0.006, not sure | 3.372 | 3.359 |
+| naturalness, worst tenth | 3.83 | 3.92 | +0.09, not sure | 2.99 | 2.94 |
+| clarity (DNSMOS) | 3.314 | 3.317 | +0.003, not sure | 3.294 | 3.290 |
+| recognizer error (CER, STT) | 0.018 | 0.019 | -0.001, not sure | 0.026 | 0.024 |
+| voiced where the source is not, female / male | 5.4 / 8.1 % | 5.0 / 7.1 % | | | |
+| frames 13+ st above the clip's median, per 1000 voiced, female / male | 3.4 / 5.5 | 3.8 / 6.3 | | | |
+
+* **Trial 7 learns more than trial 6, but not much.** The melody match rises to v1's level and the syllable height match
+  above it, the extra voicing drops by about a tenth, and naturalness holds; none of it is sure on 47 sentences.
+* **The pitch error hardly moves** (female 3.8 cents worse, male 5.7 better) and stays 12 cents behind v1, surely: the
+  frames an octave away are not fewer. Section 31 found that the new voice has its source's error where the source is
+  voiced, so this error is in the frames voiced where the source is not, and a tenth fewer of them is too few.
+* **The source alone is level with v1 on the pitch error** (225.0 against 224.0) with a better melody match (0.737
+  against 0.714), because it moves more (3.13 against 2.88 st). Even a rebuild that lost nothing would only tie v1 there.
