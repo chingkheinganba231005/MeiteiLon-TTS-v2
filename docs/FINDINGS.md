@@ -1530,3 +1530,46 @@ its source is unvoiced**, the new voice's pitch error would be 238.9 instead of 
   0.12. OmniVoice's codes and v1's do not join well.
 * **The average of 8 melody draws** (`v1_onnx plan_combine="mean"`, its spread scaled back to the draws'): pitch error
   251.0 against 248.6 for the most typical draw (v1's own sound, dev). Draw-to-draw noise is not what is left.
+
+## 42. The extra voicing, in the codes
+
+**Where v1's lead on pitch error comes from.** On the 300 test sentences' aligned frames (the pitch error's own frames),
+pitch correlation and width per voice (the speaker's width in brackets):
+
+| | female corr | female width | male corr | male width |
+|---|---|---|---|---|
+| v1 | 0.730 | 2.59 (2.86) | 0.655 | 3.05 (3.58) |
+| source (v1 with the melody correction) | **0.748** | 2.89 | **0.666** | 3.31 |
+| new voice | 0.727 | 2.92 | 0.648 | 3.37 |
+| new voice, made unvoiced where its source is | 0.744 | 2.86 | 0.664 | 3.25 |
+
+The source places the melody better than v1 but moves it more, and with a correlation of about 0.7 the error rewards
+moving less (it is lowest at about 0.7 of the speaker's width). v1 wins the line by being flat, not by being right. The
+rebuild costs correlation; without its extra voicing most of it comes back, and with 5 % less movement on top the error
+would be 233.9 cents against v1's 237.4 (as it is: 238.9).
+
+**Telling the filling which codes are unvoiced does not help.** From half of the training clips (116,621 frames): which
+codes real speech uses in unvoiced frames. The first codebook tells voicing 92.5 % of the time, the second and third 76 %
+and 73 %, the others hardly better than chance (59 % of frames are voiced). `rebuild.py --unvoiced_bias 1` adds
+log P(unvoiced | code) to every code's score where the source is unvoiced: pitch error 248.6 against 244.2 cents (dev),
+correlation 0.684 against 0.696. The codes chosen there were already mostly unvoiced ones (first codebook: 8 % voiced codes,
+4 % with the bias); the extra voicing is not in those choices.
+
+**Where it is.** The extra voiced 10 ms steps are loud (median 16 dB below the clip's loudest) and sit at the edges of the
+voiced stretches. Of the male voice's, 32 % are in the edge of a voiced code frame, 56 % in the unvoiced frame next to one
+and 12 % deeper; of the female voice's, 50 %, 49 % and 2 %. The codec alone (v1 through all 8 codebooks and back) adds
+1.8 % (female) and 3.0 % (male) extra voiced steps, the combined voice 4.6 % and 9.8 %. The male voice has more because its
+unvoiced frames are made entirely by OmniVoice (section 23).
+
+**Two dev tests:**
+* **Male: keep v1's first codebook one frame beyond each voiced stretch** (`--voiced_grow 1`). Extra voicing 9.8 % to 6.4 %;
+  pitch error 240 against 244 cents (male 281 against 290; its source 285, v1 284), correlation 0.707 against 0.696,
+  syllable height 0.587 against 0.579, contour 2.85 against 2.89 st, tone gap 1.87 against 1.79 (recordings 2.02); all
+  ahead, not sure. But naturalness is surely lower: 3.99 against 4.02 (male 3.99 against 4.04; OmniVoice's male 3.95).
+* **Female: v1's whole codes at the unvoiced frames, given to the filling as context** (`--unvoiced_all F`; unlike putting
+  them back afterwards, section 40, the filling fits around them). Extra voicing 4.6 % to 3.3 %, octave-high frames 4.1 to
+  1.8 per 1000, but pitch error 205 against 198 cents and naturalness -0.02. Not used.
+
+On the dev sentences the female voice's pitch error is already below v1's (198 against 206), on the 300 above it (213 against
+199). The two sets differ in style (the dev set has the emotional ones). A larger dev set in the test set's styles cannot be
+made from Rasa: its other test sentences trained the melody correction.

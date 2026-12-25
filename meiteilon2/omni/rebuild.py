@@ -31,6 +31,8 @@ re-made stretch is kept only if it then leaves the source less. Only the source 
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
 the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
 the spots re-made by `--fix_spots` keep OmniVoice's codes.
+`--unvoiced_all F` keeps all of v1's codebooks, not only the first, at the frames the source's voicing mask leaves
+unvoiced (with `--unvoiced_edge`, only those next to a voiced frame), for the listed voices; the filling works around them.
 `--unvoiced_bias A --code_voicing COUNTS.npz` steers the filling toward codes that real speech uses in unvoiced frames, at
 the frames the source's voicing mask (`--voiced_dir`) leaves unvoiced, for every voice: A times log P(unvoiced | code) is
 added to each code's score.
@@ -289,6 +291,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--voiced_dir", type=Path, help="keep v1's codes only at the voiced frames marked in DIR/<id>.npy")
     ap.add_argument("--voiced_speakers", nargs="*", help="only these voices (default: all)")
+    ap.add_argument("--unvoiced_all", nargs="*", default=[], help="these voices keep all of v1's codebooks at the frames the "
+                    "source's voicing mask (--voiced_dir) leaves unvoiced, as context for the filling")
+    ap.add_argument("--unvoiced_edge", action="store_true", help="with --unvoiced_all: only the unvoiced frames next to a voiced one")
     ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
     ap.add_argument("--keep_quiet", type=float, default=None,
                     help="with --voiced_dir: also keep v1's codes where its clip is this many dB below its loudest frame")
@@ -354,6 +359,8 @@ def main() -> None:
         ap.error(f"--step_guidance needs {a.num_step} weights, and goes without --layer_guidance")
     if (step_w or layer_w) and a.class_temperature > 0:
         ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
+    if a.unvoiced_all and not a.voiced_dir:
+        ap.error("--unvoiced_all needs --voiced_dir")
     if a.unvoiced_bias and not (a.voiced_dir and a.code_voicing and a.text_guidance is not None):
         ap.error("--unvoiced_bias needs --voiced_dir, --code_voicing and --text_guidance")
     log_unvoiced = None
@@ -419,6 +426,16 @@ def main() -> None:
                     if a.keep_quiet is not None:
                         v = v | quiet_frames(x, codes.shape[1], hop, a.keep_quiet)
                     codes[:, torch.from_numpy(~v)] = model.config.audio_mask_id
+                if it["speaker"] in a.unvoiced_all:
+                    v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
+                    v = np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]]
+                    hold = ~v
+                    if a.unvoiced_edge:
+                        near = np.zeros_like(v)
+                        near[1:] |= v[:-1]
+                        near[:-1] |= v[1:]
+                        hold &= near
+                    codes[:, torch.from_numpy(hold)] = full[:, torch.from_numpy(hold)]
                 key = f'{it["speaker"]}_{(it.get("style") or "").upper()}'
                 key = key if key in prompts else it["speaker"]
                 p = prompts[key]
