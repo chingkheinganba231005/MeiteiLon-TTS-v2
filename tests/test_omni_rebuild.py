@@ -77,6 +77,19 @@ def test_off_source_counts_added_voicing_and_far_pitch_per_frame():
     assert stretches([False, True, True, False, True]) == [(1, 3), (4, 5)]
 
 
+def test_far_from_line_counts_only_far_pitch_where_the_source_is_unvoiced():
+    import numpy as np
+    from meiteilon2.omni.rebuild import far_from_line
+    t = np.arange(12) * 0.01 + 0.005            # 10 ms pitch frames; audio-code frames of 40 ms
+    src = np.array([100, 100, 100, 0, 0, 0, 0, 0, 0, 200, 200, 200], float)  # the line rises 100 -> 200 Hz across the gap
+    new = np.array([100, 400, 100, 0, 140, 300, 0, 0, 75, 200, 0, 0], float)
+    # 10 ms (400 Hz) is two octaves off but the source is voiced there; 40 ms (140 Hz) is 2.4 st from the line; 50 ms
+    # (300 Hz) is 13.9 st above the line's 135 Hz and 80 ms (75 Hz) 15.3 st below its 181 Hz: one far frame in code frames 1, 2
+    assert far_from_line(t, new, src, 3, 0.04, 6.0).tolist() == [0, 1, 1]
+    assert far_from_line(t, new, src, 3, 0.04, 16.0).tolist() == [0, 0, 0]
+    assert far_from_line(t, new, np.zeros(12), 3, 0.04, 6.0).tolist() == [0, 0, 0]
+
+
 def test_quiet_frames_marks_only_the_pauses():
     import pytest
     np = pytest.importorskip("numpy")
