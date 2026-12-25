@@ -1669,3 +1669,69 @@ quarter of the set plus the 12 the trial 4 run had already made; 21 female, 26 m
   voiced, so this error is in the frames voiced where the source is not, and a tenth fewer of them is too few.
 * **The source alone is level with v1 on the pitch error** (225.0 against 224.0) with a better melody match (0.737
   against 0.714), because it moves more (3.13 against 2.88 st). Even a rebuild that lost nothing would only tie v1 there.
+
+## 46. Where the rebuild loses pitch: the codec or the fill model
+
+The scorecard's pitch match (`benchmark.pitch_match`) aligns a clip with its recording, compares the pitch where both are
+voiced and takes the root mean square in cents. Split into frames off by more than 600 cents (mostly octave slips) and the
+rest, on the 47 dev150 sentences of section 45 (`gross_split.py`), with the melody source also passed through OmniVoice's
+codec alone, all eight codebooks kept (`omni/roundtrip.py`):
+
+| 47 dev150 sentences | pitch error, female / male / both | without frames off by 600+ cents | frames off by 600+ cents (their share of the squared error) | voiced where the source is not, female / male |
+|---|---|---|---|---|
+| v1 | 186.0 / 254.8 / 224.0 | 189.3 | 1.6 % (24.5 %) | |
+| source (`d8r`) | 184.5 / 257.7 / 225.0 | 191.1 | 1.6 % (24.3 %) | |
+| source through the codec alone | 189.1 / 254.7 / 225.4 | 192.4 | 1.5 % (24.3 %) | 5.0 / 5.2 % |
+| rebuilt by trial 4 | 189.0 / 277.4 / 237.9 | 192.0 | 1.8 % (29.1 %) | 5.4 / 8.1 % |
+| rebuilt by trial 7 | 192.8 / 271.7 / 236.5 | 191.6 | 1.9 % (29.3 %) | 5.0 / 7.1 % |
+
+* **Without the frames off by more than 600 cents, all five are within 3.1 cents** (189.3 to 192.4). The pitch error line
+  is decided by the 1.5 to 1.9 % of frames that slip far.
+* **The codec alone adds no pitch error overall** (225.4 against the source's 225.0; female +4.6, male −3.0). It voices
+  about 5 % of the frames the source leaves unvoiced, but carries the source's pitch on into them.
+* **The male voice loses only in the frames that slip far.** Without them trial 7's male error is 210.4, below the
+  source's 213.1 and near v1's 209.3; with them 271.7. The extra slips sit where the source is unvoiced: 2.51 % of the
+  compared frames slip where the source is voiced (the source itself: 2.53 %) and 0.40 % where it is unvoiced. There the
+  male voice's first codebook is made anew (`--voiced_speakers M`), and trial 7 voices 7.1 % of those frames against the
+  codec's 5.2 %. Both directions slip alike (trial 7: 1.37 % of compared frames above the recording, 1.54 % below; v1 1.20
+  and 1.38 %).
+* **The female voice loses 8.3 cents, spread over all frames**: 4.6 with the codec itself and 3.7 with the fill, not in the
+  slips (0.71 % of its frames against the source's 0.69 %).
+
+So the male voice's whole loss against its source is where its first codebook is made anew. A fill model that keeps those
+frames unvoiced, or carries the source's pitch on into them as the codec does, would bring the male voice to its source's
+pitch error, which is still 2.9 cents behind v1's: beating v1 needs a better source as well.
+
+## 47. A narrower female melody with more of the tone push
+
+In the female voice the source moves more than v1 (pitch movement 2.86 against 2.59 st, recordings 3.02 on the 75 female
+dev150 sentences), and section 44 found its error lowest at about 0.75 to 0.8 of that movement. A narrower line also has a
+smaller tone gap, which the tone fix's push can give back. Two female sources on all 75 female dev150 sentences, otherwise
+as `d8r` (the dev copy of the correction, most typical of 8 draws, the speakers' rate): range 0.80 instead of 0.95, with
+the tone fix at 0.65 as before or at 0.30 (0.70 of the network's average push per tone class instead of 0.35):
+
+| female, 75 sentences, v1's own sound | pitch error | melody match | tone gap (recordings 1.88) | tone AUC (0.755) | pitch movement (3.02) | syllable height | syllable contour | UTMOS |
+|---|---|---|---|---|---|---|---|---|
+| v1 | 196.9 | 0.735 | 1.68 | 0.769 | 2.59 | 0.562 | 2.30 | 3.43 |
+| range 0.95, tone fix 0.65 (`d8r`) | 197.4 | 0.754 | 1.63 | 0.748 | 2.86 | 0.597 | 2.27 | 3.52 |
+| range 0.80, tone fix 0.65 | 187.6 | 0.755 | 1.40 | 0.746 | 2.47 | 0.589 | 2.21 | 3.45 |
+| range 0.80, tone fix 0.30 | **187.3** | **0.757** | 1.53 | 0.769 | 2.49 | **0.595** | **2.20** | 3.48 |
+
+Narrowing takes 10 cents off the pitch error at the same melody match. More of the push gives back half of the tone gap the
+narrowing lost and helps every other line a little, except that the tone AUC moves from just under the recordings' value
+to v1's, just over it. Rebuilt by trial 7, on the 21 female sentences of section 45:
+
+| female, 21 sentences | pitch error | melody match | syllable height | syllable contour | gap to the recordings: tone gap / AUC / movement | UTMOS | DNSMOS | CER (STT) |
+|---|---|---|---|---|---|---|---|---|
+| v1 | 186.0 | 0.764 | 0.603 | 2.20 | 0.514 / 0.010 / 0.404 | 3.48 | 3.288 | 0.021 |
+| trial 7 from `d8r` | 192.8 | 0.771 | 0.643 | 2.15 | 0.425 / 0.011 / 0.135 | 4.03 | 3.318 | 0.017 |
+| trial 7 from range 0.80, tone fix 0.30 | **183.9** | **0.773** | **0.654** | **1.97** | 0.500 / 0.009 / 0.481 | 4.00 | 3.302 | 0.018 |
+
+* **The rebuilt female voice now beats v1 on every melody line**: pitch error by 2.1 cents (it was 6.8 behind), melody
+  match, syllable height, and syllable contour by 0.23 st. Its tone gap and AUC stay as close to the recordings as v1's.
+* **It costs pitch movement and a little sound**: the female movement gap grows from 0.14 to 0.48 (v1 0.40), UTMOS drops by
+  0.03 and DNSMOS by 0.016 (21 sentences, not sure).
+* The movement line is the mean over both voices. On these sentences it is 0.42 with the male voice's 0.35, against v1's
+  0.48. On the 300 it was 0.13 for the new voice (female 0.05, male 0.22) against v1's 0.44 and OmniVoice's 0.42.
+* With the male voice still 16.9 cents behind v1 (section 46), the pitch error over all 47 sentences is 232.5 against v1's
+  224.0.
