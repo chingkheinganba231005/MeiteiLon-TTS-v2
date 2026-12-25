@@ -1841,3 +1841,26 @@ pitch error is 1.9 cents worse, UTMOS 0.03 lower and its low tenth 0.14 lower, n
 The simulation takes a blip out of the track and nothing else; the fix changes the codes of three frames (120 ms) around
 it, and keeps the change whenever that stretch has fewer far frames, even if its pitch moves further from the source
 elsewhere. So the slip fix stays in its second form, for the male voice only (`--fix_far_speakers M`).
+
+## 49. New speech against the same speech again (CPU trial 9)
+
+More steps on the same 4.1 hours did not help (trial 5 after trial 4, trial 8 after trial 7). Trial 9 asks whether new
+speech does: exactly trial 8 (280 more steps of trial 7's recipe from trial 7, seed 43), but on a fresh 4.2 hours of Rasa
+(`configs/omni/train_cpu_trial9.json`): 2,261 clips from 13 blocks no earlier trial used, the same number of clips and the
+same balance of voices, with the test and dev150 sentences left out. The rarer female styles (the assistant, digital and
+some emotion styles) are not in the unused blocks; other female clips take their places. 78 minutes on 4 CPUs. The 47
+dev150 sentences, rebuilt from the same source with the same options:
+
+| 47 dev150 sentences | pitch error F / M / both | melody match | syllable height | syllable contour | UTMOS F / M | DNSMOS | CER (STT) | voiced where the source is not, F / M |
+|---|---|---|---|---|---|---|---|---|
+| v1 | 186.0 / 254.8 / 224.0 | 0.714 | | | 3.479 / 3.263 | 3.290 | | |
+| trial 7 | 192.8 / 271.7 / 236.5 | 0.712 | 0.628 | 2.79 | 4.031 / 4.054 | 3.317 | 0.019 | 5.0 / 7.1 % |
+| trial 8: 280 more steps, the same 4.1 h | 190.8 / 265.6 / 232.2 | 0.714 | 0.609 | 2.83 | 3.943 / 4.066 | 3.321 | 0.019 | 4.6 / 6.9 % |
+| trial 9: 280 more steps, a fresh 4.2 h | 190.7 / 264.9 / 231.8 | 0.717 | 0.625 | 2.75 | 3.912 / 4.079 | 3.314 | 0.018 | 5.5 / 6.7 % |
+
+* **Trial 9 against trial 8: every line within noise** (pitch error 0.4 cents better, syllable contour 0.07 st better,
+  UTMOS 0.006 lower).
+* **Trial 9 against trial 7**: UTMOS 0.039 lower (sure; the female voice 0.12), every other line within noise.
+* **So new speech does what the same speech seen again does**: a few cents of pitch error, not sure, for a sure loss of
+  the female voice's naturalness. At this size the fill model is not short of speech, and these trials give no grounds
+  for training it on all 46 hours. Trial 7 stays.
