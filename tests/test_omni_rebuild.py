@@ -77,7 +77,7 @@ def test_off_source_counts_added_voicing_and_far_pitch_per_frame():
     assert stretches([False, True, True, False, True]) == [(1, 3), (4, 5)]
 
 
-def test_far_from_line_counts_only_far_pitch_where_the_source_is_unvoiced():
+def test_far_from_line_counts_only_far_pitch_where_the_source_is_unvoiced_unless_asked():
     import numpy as np
     from meiteilon2.omni.rebuild import far_from_line
     t = np.arange(12) * 0.01 + 0.005            # 10 ms pitch frames; audio-code frames of 40 ms
@@ -88,6 +88,13 @@ def test_far_from_line_counts_only_far_pitch_where_the_source_is_unvoiced():
     assert far_from_line(t, new, src, 3, 0.04, 6.0).tolist() == [0, 1, 1]
     assert far_from_line(t, new, src, 3, 0.04, 16.0).tolist() == [0, 0, 0]
     assert far_from_line(t, new, np.zeros(12), 3, 0.04, 6.0).tolist() == [0, 0, 0]
+    # voiced: the 400 Hz step at 10 ms counts too (24 st from the source's 100 Hz)
+    assert far_from_line(t, new, src, 3, 0.04, 6.0, voiced=True).tolist() == [1, 1, 1]
+    assert far_from_line(t, new, src, 3, 0.04, 16.0, voiced=True).tolist() == [1, 0, 0]
+    # a blip in the source itself is not its line: the new speech copying it counts, the new speech on the line does not
+    blip = np.array([100, 100, 100, 100, 100, 400, 100, 100, 100, 100, 100, 100], float)
+    assert far_from_line(t, blip, blip, 3, 0.04, 6.0, voiced=True).tolist() == [0, 1, 0]
+    assert far_from_line(t, np.full(12, 100.0), blip, 3, 0.04, 6.0, voiced=True).tolist() == [0, 0, 0]
 
 
 def test_quiet_frames_marks_only_the_pauses():

@@ -1735,3 +1735,90 @@ to v1's, just over it. Rebuilt by trial 7, on the 21 female sentences of section
   0.48. On the 300 it was 0.13 for the new voice (female 0.05, male 0.22) against v1's 0.44 and OmniVoice's 0.42.
 * With the male voice still 16.9 cents behind v1 (section 46), the pitch error over all 47 sentences is 232.5 against v1's
   224.0.
+
+## 48. Finding the male voice's octave slips without the recording
+
+Section 46 puts the male voice's whole loss against its source in the frames its first codebook is made anew. Which of
+them slip can be told without the recording: carry the source's pitch line across each unvoiced gap (its log-pitch joined
+straight from one voiced frame to the next) and look for frames where the new voice is voiced, the source is not, and the
+new pitch is far from that line. On trial 7's 47 dev150 sentences (`far_sim.py`), the scored pitch error with such frames
+taken out of the new voice's pitch track (what a fix that made them unvoiced would give):
+
+| trial 7, 47 dev150 sentences | female | male | both |
+|---|---|---|---|
+| as scored | 192.8 | 271.7 | 236.5 |
+| unvoiced wherever the source is unvoiced (3.2 / 4.2 % of frames) | 186.3 | 255.2 | 224.4 |
+| only frames more than 4 st from the line (0.22 / 0.39 %) | 191.0 | 260.4 | 229.4 |
+| only frames more than 6 st from the line (0.17 / 0.24 %) | 191.1 | 261.0 | 229.7 |
+| only frames more than 9 st from the line (0.15 / 0.21 %) | 191.1 | 261.0 | 229.8 |
+| v1 | 186.0 | 254.8 | 224.0 |
+
+A quarter of a percent of the male frames, all more than 6 semitones off, carry two thirds of the male voice's loss (10.7
+of 16.5 cents). `rebuild.py --fix_far 6` puts the source's first-codebook code back at those frames (one frame wider on each
+side, only where OmniVoice made the first codebook and outside the spots re-made for the text), fills codebooks 1-7 again
+there, and keeps a stretch only if it then has fewer such frames. The source's own code carries its pitch on, as the codec
+does (section 46).
+
+On the 26 male sentences, rebuilt with trial 7 and the same first pass (a sentence with no such frames comes out
+bit-identical):
+
+| 26 male dev150 sentences | pitch error | frames off by 600+ cents (share of the squared error) | syllable height | syllable contour | movement gap | UTMOS | DNSMOS | CER (STT) |
+|---|---|---|---|---|---|---|---|---|
+| v1 | 254.8 | 2.3 % (29.7 %) | 0.613 | 2.96 | 0.56 | 3.263 | 3.292 | 0.026 |
+| trial 7 | 271.7 | 2.9 % (36.8 %) | 0.623 | 3.16 | 0.35 | 4.054 | 3.316 | 0.020 |
+| trial 7, `--fix_far 6` | 269.2 | 2.8 % (35.5 %) | 0.635 | 3.03 | 0.47 | 4.052 | 3.316 | 0.020 |
+
+Against trial 7: pitch error +2.5 cents (not sure), syllable contour +0.12 st (sure), naturalness, clarity and errors the
+same. The fix found such frames in 15 of the 26 sentences and mended them in 8; it costs no naturalness or clarity. It falls
+short of the 10.7 cents the simulation promised because most slips sit in frames where the source's first codebook was
+kept: the voicing mask that decides which first-codebook codes to keep calls them voiced, while the pitch tracker calls the
+source unvoiced at those 10 ms steps. Looking at the four sentences that carry most of the simulated gain, two kinds of slip
+show:
+
+* **A short squeak at a voicing edge**: a 280 or 364 Hz blip for two or three 10 ms steps beside a stretch at about 100 Hz,
+  where the source has nothing.
+* **The source's own tracker slip, moved**: where the source itself has an octave-off blip next to a gap (55-61 Hz after
+  130 Hz, or 374-386 Hz after 100 Hz), the new voice has one too, a step or two earlier or later, so that it falls where the
+  source is unvoiced.
+
+The movement gap grows (by 0.12, sure): the slips had been widening the measured pitch movement toward the recordings'
+wider one. It stays ahead of v1's (0.56).
+
+**Second form.** `--fix_far_codes` looks again at the frames where the source's first codebook was kept: there it fills
+codebooks 1-7 again too, and a stretch the refill does not mend gets the source's own codes in all codebooks, if those mend
+it. On the same 26 male sentences (the 15 with such frames rebuilt, the other 11 bit-identical to trial 7's):
+
+| 26 male dev150 sentences | pitch error | frames off by 600+ cents (share of the squared error) | syllable height | syllable contour | movement gap | UTMOS | DNSMOS | CER (STT) |
+|---|---|---|---|---|---|---|---|---|
+| v1 | 254.8 | 2.3 % (29.7 %) | 0.613 | 2.96 | 0.56 | 3.263 | 3.292 | 0.026 |
+| trial 7 | 271.7 | 2.9 % (36.8 %) | 0.623 | 3.16 | 0.35 | 4.054 | 3.316 | 0.020 |
+| trial 7, `--fix_far 6` | 269.2 | 2.8 % (35.5 %) | 0.635 | 3.03 | 0.47 | 4.052 | 3.316 | 0.020 |
+| trial 7, `--fix_far 6 --fix_far_codes` | **264.1** | 2.8 % (33.5 %) | 0.631 | 3.03 | 0.48 | 4.050 | 3.317 | 0.020 |
+
+Against trial 7: pitch error 7.6 cents better (sure), syllable contour 0.13 st better (sure), UTMOS 0.004 lower (sure, but
+small), the movement gap 0.13 wider (sure; still ahead of v1). Against
+the first form: pitch error 5.1 cents better (sure), every other line within noise. The refill mended 10 of the 15
+sentences, the source's own codes 4 more; one (NEWS_00480) was not mended.
+
+**What is left: short blips the rebuild adds.** Blips found on the new voice alone (10 ms steps whose log-pitch is more than
+6 semitones from its own running median over 50 ms on each side), and the pitch error with them taken out of its track:
+
+| 26 male dev150 sentences | pitch error | without its own blips |
+|---|---|---|
+| v1 | 254.8 | 254.8 |
+| source | 257.7 | 255.1 |
+| trial 7, second form | 264.1 | 255.8 |
+
+Taking v1's blips out changes nothing (they sit where the recording agrees or is unvoiced); the new voice's cost it 8.3 cents, about its whole remaining
+gap to v1. Split by where they sit against the source (shares of all 10 ms steps):
+
+| the second form's blips | share | pitch error without them |
+|---|---|---|
+| where the source is unvoiced (what `--fix_far` looks for) | 0.017 % | 261.8 |
+| where the source is voiced and blips too | 0.052 % | 263.4 |
+| where the source is voiced and on its line | 0.035 % | **259.8** |
+
+Most of the cost sits where the source is voiced and fine: the rebuild throws the pitch off where its source was right. In the female voice (21 sentences, trial 7 from the narrower source, no slip fix
+yet) the blips cost 3.5 cents (183.9 to 180.4), most of it (3.0) where the source is unvoiced. `--fix_far_voiced` now looks
+where the source is voiced too, against the source's line smoothed by a running median over 50 ms on each side, so that
+a blip in the source itself is not taken for its line.
