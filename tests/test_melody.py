@@ -51,3 +51,13 @@ def test_class_means_find_a_push_on_one_tone_class():
     c = M.class_means([M.fit(data, prep, epochs=8)], prep, data)
     assert c["class_ids"] == [0, 1]
     assert c["class_mean"][1] - c["class_mean"][0] > 1.0
+
+
+def test_tilt_adds_a_centred_fall_at_the_named_positions():
+    import numpy as np
+    from meiteilon2.tone.melody import tilt
+    x = tilt(["word-initial", "before full stop", "word-final"], {"before full stop": 1.2}, 4)
+    assert x.shape == (3, 4)
+    assert np.allclose(x[0], 0) and np.allclose(x[2], 0)
+    assert np.allclose(x[1], [0.6, 0.2, -0.2, -0.6]) and abs(x[1].mean()) < 1e-6
+

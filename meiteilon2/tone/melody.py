@@ -166,16 +166,25 @@ def move(nets: list, prep: dict, data: list[dict]) -> list[np.ndarray]:
     return out
 
 
+def tilt(pos: list[str], fall: dict, n_points: int) -> np.ndarray:
+    """[S, n_points] semitones: a straight fall of fall[position] from each syllable's first point to its last, centred
+    on the syllable (0 at positions not named)."""
+    ramp = np.linspace(0.5, -0.5, n_points, dtype=np.float32)
+    return np.array([fall.get(q, 0.0) for q in pos], np.float32)[:, None] * ramp[None, :]
+
+
 class MelodyCorrector:
     """`V1TTS.melody_source`: what to add to v1's plan, in the plan's units."""
 
     def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0, height: float = 1.0,
-                 shape_pos: dict | None = None):
+                 shape_pos: dict | None = None, tilt_pos: dict | None = None):
         """tone_shift 1 takes out the network's average push per tone class (v1's voice already makes that
         contrast, so adding it again overdoes the tones); 0 keeps it. strength scales the rest of the change, and
         height scales the part of it that moves whole syllables up or down (v1's voice already places those well).
         shape_pos scales the change inside each syllable by the syllable's position (`eval.tone.positions` names, such
-        as {"word-initial": 0.0}); positions not named keep 1."""
+        as {"word-initial": 0.0}); positions not named keep 1. tilt_pos adds a fall of that many semitones across each
+        syllable at the named positions, first point to last (such as {"before full stop": 1.0}): the rebuild lifts the
+        end of the male voice's phrase-final syllables, and a source that falls more there makes up for it."""
         import torch
 
         from ..eval.tone import LEXICON
@@ -192,6 +201,7 @@ class MelodyCorrector:
         self.tone_shift = tone_shift
         self.height = height
         self.shape_pos = dict(shape_pos or {})
+        self.tilt_pos = dict(tilt_pos or {})
         self.class_mean = {int(k): float(v) for k, v in zip(d.get("class_ids", []), d.get("class_mean", []))}
         if tone_shift and not self.class_mean:
             raise ValueError(f"{path} has no class means: run `python -m meiteilon2.tone.melody classes`")
@@ -216,6 +226,8 @@ class MelodyCorrector:
         if self.shape_pos:
             shape = shape * np.array([self.shape_pos.get(q, 1.0) for q in p["pos"]], np.float32)[:, None]
         d = self.strength * (shape + self.height * p["level"]) + (1 - self.tone_shift) * p["push"]
+        if self.tilt_pos:
+            d = d + tilt(p["pos"], self.tilt_pos, d.shape[1])
         return (d - d.mean()) / ST_PER_UNIT
 
 
