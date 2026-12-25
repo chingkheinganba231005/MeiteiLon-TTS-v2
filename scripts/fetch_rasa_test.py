@@ -9,6 +9,10 @@ Audio is kept as 24 kHz FLAC (v1's rate; the scorecard resamples).
 Choice: neutral reading styles (WIKI, NEWS, BOOK, CONV), 2 to 15 s, every character readable by the
 text normalizer, none of the 40 listening-test sentences, half female and half male, seeded.
 Rasa is CC BY 4.0 (AI4Bharat); the dataset is gated, so the audio is not committed.
+
+    python scripts/fetch_rasa_test.py --from_items benchmark/dev150.json --audio data/dev150
+
+fetches the recordings of an existing list instead (any style or length; the list is not rewritten).
 """
 from __future__ import annotations
 
@@ -47,7 +51,11 @@ def main() -> None:
     ap.add_argument("--audio", default="data/rasa300")
     ap.add_argument("--exclude", default="benchmark/rasa40.json")
     ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--from_items", help="fetch the recordings of this list instead of choosing sentences")
     a = ap.parse_args()
+    wanted = None
+    if a.from_items:
+        wanted = {it["id"] for it in json.loads((REPO / a.from_items).read_text(encoding="utf-8"))}
     fs = HfFileSystem()
     exclude = {it["id"] for it in json.loads((REPO / a.exclude).read_text(encoding="utf-8"))}
     pool = []  # (shard, row group, row, meta)
@@ -57,12 +65,15 @@ def main() -> None:
         for g in range(files[si].metadata.num_row_groups):
             t = files[si].read_row_group(g, columns=TEXT_COLS).to_pylist()
             for r, m in enumerate(t):
-                if (m["style"] in STYLES and 2.0 <= float(m["duration"]) <= 15.0
+                if wanted is not None:
+                    if m["filename"] in wanted:
+                        pool.append((si, g, r, m))
+                elif (m["style"] in STYLES and 2.0 <= float(m["duration"]) <= 15.0
                         and m["filename"] not in exclude and readable(m["text"])):
                     pool.append((si, g, r, m))
     rng = random.Random(a.seed)
-    chosen = []
-    for gender in ("Female", "Male"):
+    chosen = list(pool) if wanted is not None else []
+    for gender in ("Female", "Male") if wanted is None else ():
         cand = [p for p in pool if p[3]["gender"] == gender]
         chosen += rng.sample(cand, min(a.n // 2, len(cand)))
     chosen.sort(key=lambda p: (p[0], p[1], p[2]))
@@ -83,6 +94,10 @@ def main() -> None:
             items.append({"id": m["filename"], "speaker": m["gender"][0], "style": m["style"], "text": m["text"].strip()})
         print(f"shard {si} part {g}: {len(rows)} recordings", flush=True)
     items.sort(key=lambda it: it["id"])
+    if wanted is not None:
+        missing = wanted - {it["id"] for it in items}
+        print(f"{len(items)} recordings -> {a.audio}" + (f"; not found: {sorted(missing)}" if missing else ""))
+        return
     (REPO / a.items).write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(items)} items -> {a.items}, audio -> {a.audio}")
 

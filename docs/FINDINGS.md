@@ -1571,8 +1571,8 @@ unvoiced frames are made entirely by OmniVoice (section 23).
   1.8 per 1000, but pitch error 205 against 198 cents and naturalness -0.02. Not used.
 
 On the dev sentences the female voice's pitch error is already below v1's (198 against 206), on the 300 above it (213 against
-199). The two sets differ in style (the dev set has the emotional ones). A larger dev set in the test set's styles cannot be
-made from Rasa: its other test sentences trained the melody correction.
+199). The two sets differ in style (the dev set has the emotional ones). Section 44 makes a larger dev set in the test set's
+styles.
 
 ## 43. Calmer voice prompts
 
@@ -1591,3 +1591,38 @@ bundle settings otherwise:
 
 Female octave-high frames drop (4.0 to 2.3 per 1000) and the tone gap and movement come closer to the speakers', but the
 syllable contour is surely worse and the long male prompt costs naturalness. Not used.
+
+## 44. A dev set in the test sentences' styles
+
+The 40 dev sentences disagree with the 300 test sentences on the pitch decisions (section 42): they include the emotional
+styles, and their speakers move their pitch differently. Rasa's other test sentences trained the melody correction, so
+151 of its 2,147 training clips were held out instead (`benchmark/dev150.json`: half of the 300's count per voice and
+style, female WIKI 31, CONV 21, NEWS 14, BOOK 9, male WIKI 25, CONV 25, NEWS 15, BOOK 11; 2 to 15 s; no benchmark text;
+seeded), and a dev copy of the correction was trained on the other 1,996 with the same settings
+(`python -m meiteilon2.tone.melody train ...`). The dev copy speaks only the dev set; the shipped correction
+(`assets/melody.pt`) is unchanged. Recordings: `python scripts/fetch_rasa_test.py --from_items benchmark/dev150.json
+--audio data/dev150`.
+
+The dev copy on the held-out sentences, planned against real pitch (as in section 14):
+
+| | female clip r | female height r | male clip r | male height r |
+|---|---|---|---|---|
+| v1's plan | 0.645 | 0.684 | 0.606 | 0.652 |
+| corrected | 0.694 | 0.743 | 0.640 | 0.675 |
+
+**In v1's sound** (the source: most typical of 8 draws, range 0.95 female / 0.90 male, the speakers' rate), against v1:
+
+| | v1 | source | recordings |
+|---|---|---|---|
+| pitch error (cents), female / male | **197.1** / **258.0** | 197.8 / 270.2 | |
+| pitch correlation, female / male | 0.734 / 0.682 | **0.752** / 0.683 | |
+| syllable height corr., female / male | 0.562 / 0.599 | **0.597** / **0.610** | |
+| syllable contour error (st), female / male | 2.30 / **3.06** | **2.27** / 3.08 | |
+| tone gap (st), female / male | 1.68 / 2.31 | 1.63 / 2.44 | 1.88 / 2.37 |
+| pitch movement (st), female / male | 2.59 / 3.27 | 2.86 / 3.52 | 3.02 / 3.71 |
+
+The dev set looks like the 300: the source is behind v1 on pitch error (234.0 against 227.6 cents) while ahead on
+correlation and syllable height. In the female voice the correction places the melody better and the error is lowest at
+about 0.75 to 0.8 of the source's movement (186 cents with the movement scaled, against v1's 197). In the male voice it does
+not reach the speech: correlation 0.683 against 0.682, so the wider movement only costs error (about 0.9 of it is
+needed just to match v1).
