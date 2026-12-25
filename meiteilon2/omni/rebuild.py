@@ -29,9 +29,10 @@ frames where it leaves the source: voiced where the source is not, or more than 
 There codebooks 1-7 (and codebook 0 where OmniVoice made it) are hidden and filled again with new randomness; each
 re-made stretch is kept only if it then leaves the source less. Only the source is compared, never a recording.
 `--fix_far ST` finds the frames where the new speech is voiced, the source is not, and its pitch is more than ST
-semitones from the source's pitch line carried across the gap (mostly octave slips, FINDINGS section 48), at frames where
-OmniVoice made the first codebook (outside the `--fix_spots` spots). There it puts the source's first-codebook code back,
-widened by `--fix_far_grow` frames, and fills codebooks 1-7 again; a stretch is kept only if it then has fewer such frames.
+semitones from the source's pitch line carried across the gap (mostly octave slips, FINDINGS section 48), outside the
+`--fix_spots` spots, widened by `--fix_far_grow` frames. There it puts the source's first-codebook code back where
+OmniVoice made it and fills codebooks 1-7 again; a stretch is kept only if it then has fewer such frames. With
+`--fix_far_codes`, a stretch the refill does not mend gets the source's own codes in all codebooks instead, if that mends it.
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
 the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
 the spots re-made by `--fix_spots` keep OmniVoice's codes.
@@ -339,6 +340,8 @@ def main() -> None:
     ap.add_argument("--fix_far", type=float, help="put the source's first codebook back where the new pitch slips this many "
                     "semitones off the source's line while the source is unvoiced, and refill the rest there")
     ap.add_argument("--fix_far_grow", type=int, default=1, help="widen those frames by N on each side")
+    ap.add_argument("--fix_far_codes", action="store_true", help="where the refill does not mend a stretch, put the source's "
+                    "own codes (all codebooks) there instead")
     ap.add_argument("--no_pitch", action="store_true", help="do not give a pitch-trained model the source's pitch")
     ap.add_argument("--pitch_guidance", type=float, default=0.0, help="guide toward the given pitch (needs --text_guidance)")
     ap.add_argument("--unvoiced_bias", type=float, default=0.0, help="where the source is unvoiced (--voiced_dir, every voice), "
@@ -430,34 +433,43 @@ def main() -> None:
         return tokens, f"; pitch off the source in {first} -> {int(off.sum())} frames of 10 ms"
 
     def fix_far(tokens, start, full, spot, x, it, inputs, split, half):
-        """Put the source's first-codebook code back where the new pitch slips far while the source is unvoiced, and fill
-        codebooks 1-7 there again (see --fix_far)."""
+        """Mend the frames where the new pitch slips far while the source is unvoiced (see --fix_far)."""
         mask_id, frames = model.config.audio_mask_id, tokens.shape[1]
         made0 = (start[0] == mask_id).numpy()
-        if spot is not None:
-            made0 &= ~spot
         _, f_src = pitch_10ms(x, sr, it["speaker"])
         t, f = pitch_10ms(decode_raw(tokens), sr, it["speaker"])
         far = far_from_line(t, f, f_src, frames, hop / sr, a.fix_far)
-        bad = widen(far > 0, a.fix_far_grow) & made0
+        bad = widen(far > 0, a.fix_far_grow)
+        if spot is not None:  # the spots re-made for the text keep OmniVoice's codes
+            bad &= ~spot
         if not bad.any():
             return tokens, ""
-        trial = tokens.clone()
         b = torch.from_numpy(bad)
-        trial[0, b] = full[0, b]
+        trial = tokens.clone()
+        trial[0, torch.from_numpy(bad & made0)] = full[0, torch.from_numpy(bad & made0)]
         trial[1:, b] = mask_id
         torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()) + 104729)
         with half:
             new = fill(model, inputs, trial, cfg, layer_w, step_w, split, a.pitch_guidance if use_pitch else 0.0)
         t2, f2 = pitch_10ms(decode_raw(new), sr, it["speaker"])
         far2 = far_from_line(t2, f2, f_src, frames, hop / sr, a.fix_far)
-        out, kept = tokens.clone(), 0
+        far3 = None
+        if a.fix_far_codes:
+            src = tokens.clone()
+            src[:, b] = full[:, b]
+            t3, f3 = pitch_10ms(decode_raw(src), sr, it["speaker"])
+            far3 = far_from_line(t3, f3, f_src, frames, hop / sr, a.fix_far)
+        out, refilled, put = tokens.clone(), 0, 0
         for s0, e0 in stretches(bad):
-            lo, hi = max(0, s0 - 1), min(frames, e0 + 1)  # the slip can sit just beside the frames put back
+            lo, hi = max(0, s0 - 1), min(frames, e0 + 1)  # the slip can sit just beside the frames changed
             if far2[lo:hi].sum() < far[lo:hi].sum():
                 out[:, s0:e0] = new[:, s0:e0]
-                kept += e0 - s0
-        return out, f"; far pitch in {int((far > 0).sum())} frames, source code put back at {kept} of {int(bad.sum())}"
+                refilled += e0 - s0
+            elif far3 is not None and far3[lo:hi].sum() < far[lo:hi].sum():
+                out[:, s0:e0] = full[:, s0:e0]
+                put += e0 - s0
+        return out, (f"; far pitch in {int((far > 0).sum())} frames: refilled {refilled}"
+                     + (f", source codes {put}" if a.fix_far_codes else "") + f" of {int(bad.sum())}")
 
     def pitch_of(wav, n_frames: int, speaker: str):
         x16 = librosa.resample(np.asarray(wav, np.float32), orig_sr=sr, target_sr=16000)
