@@ -408,6 +408,8 @@ def main() -> None:
 
     def rebuild(part: list[dict]) -> None:
         for it in part:
+            if (a.out / f"{it['id']}.wav").exists():  # made meanwhile by another run into the same folder
+                continue
             torch.manual_seed(a.seed + zlib.crc32(it["id"].encode()))
             t0 = time.time()
             x, _ = librosa.load(source[it["id"]], sr=sr)
