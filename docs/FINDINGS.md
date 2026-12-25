@@ -1822,3 +1822,22 @@ Most of the cost sits where the source is voiced and fine: the rebuild throws th
 yet) the blips cost 3.5 cents (183.9 to 180.4), most of it (3.0) where the source is unvoiced. `--fix_far_voiced` now looks
 where the source is voiced too, against the source's line smoothed by a running median over 50 ms on each side, so that
 a blip in the source itself is not taken for its line.
+
+**The voiced form does not pay off.** Trial 7 with `--fix_far 6 --fix_far_codes --fix_far_voiced` on the 47 sentences (the
+male from the usual source, the female from the narrower one of section 47). It found such frames in 21 of the 26 male
+sentences and 13 of the 21 female:
+
+| 47 dev150 sentences | pitch error | melody match | syllable height | syllable contour | movement gap | UTMOS | DNSMOS | CER (STT) |
+|---|---|---|---|---|---|---|---|---|
+| male, v1 | 254.8 | 0.674 | 0.613 | 2.96 | 0.56 | 3.263 | 3.292 | 0.026 |
+| male, second form | 264.1 | 0.674 | 0.631 | 3.03 | 0.48 | 4.050 | 3.317 | 0.020 |
+| male, voiced form | 263.0 | 0.675 | 0.625 | 3.06 | 0.47 | 4.042 | 3.317 | 0.020 |
+| female, v1 | 186.0 | 0.764 | 0.603 | 2.20 | 0.40 | 3.479 | 3.288 | 0.021 |
+| female, no slip fix | 183.9 | 0.773 | 0.654 | 1.97 | 0.48 | 4.003 | 3.302 | 0.018 |
+| female, voiced form | 185.7 | 0.769 | 0.657 | 1.99 | 0.55 | 3.973 | 3.302 | 0.018 |
+
+In the male voice every line is within noise of the second form (pitch error 1.1 cents better); in the female voice the
+pitch error is 1.9 cents worse, UTMOS 0.03 lower and its low tenth 0.14 lower, none of it sure but all on the wrong side.
+The simulation takes a blip out of the track and nothing else; the fix changes the codes of three frames (120 ms) around
+it, and keeps the change whenever that stretch has fewer far frames, even if its pitch moves further from the source
+elsewhere. So the slip fix stays in its second form, for the male voice only (`--fix_far_speakers M`).

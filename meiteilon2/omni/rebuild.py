@@ -34,6 +34,7 @@ semitones from the source's pitch line carried across the gap (mostly octave sli
 OmniVoice made it and fills codebooks 1-7 again; a stretch is kept only if it then has fewer such frames. With
 `--fix_far_codes`, a stretch the refill does not mend gets the source's own codes in all codebooks instead, if that mends it.
 `--fix_far_voiced` looks where the source is voiced too, against its pitch line smoothed by a running median.
+`--fix_far_speakers M` does this only for the listed voices.
 `--put_back ST` checks the same way and puts v1's own codes (all codebooks) back at the frames where the new speech leaves
 the source (at least `--put_back_min` of the frame's four 10 ms pitch steps), so that there the source is played as it was;
 the spots re-made by `--fix_spots` keep OmniVoice's codes.
@@ -346,6 +347,7 @@ def main() -> None:
     ap.add_argument("--fix_far", type=float, help="put the source's first codebook back where the new pitch slips this many "
                     "semitones off the source's line while the source is unvoiced, and refill the rest there")
     ap.add_argument("--fix_far_grow", type=int, default=1, help="widen those frames by N on each side")
+    ap.add_argument("--fix_far_speakers", nargs="*", help="only these voices (default: all)")
     ap.add_argument("--fix_far_voiced", action="store_true", help="look where the source is voiced too, against its "
                     "line smoothed by a running median (see far_from_line)")
     ap.add_argument("--fix_far_codes", action="store_true", help="where the refill does not mend a stretch, put the source's "
@@ -559,7 +561,7 @@ def main() -> None:
                                       bias)
                     if a.repair:
                         tokens, note = repair(tokens, codes, x, it, inputs, split, half)
-                    if a.fix_far is not None:
+                    if a.fix_far is not None and (not a.fix_far_speakers or it["speaker"] in a.fix_far_speakers):
                         tokens, n2 = fix_far(tokens, codes, full, spot, x, it, inputs, split, half)
                         note += n2
                 if a.save_tokens:
