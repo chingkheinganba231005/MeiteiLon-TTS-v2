@@ -1864,3 +1864,75 @@ dev150 sentences, rebuilt from the same source with the same options:
 * **So new speech does what the same speech seen again does**: a few cents of pitch error, not sure, for a sure loss of
   the female voice's naturalness. At this size the fill model is not short of speech, and these trials give no grounds
   for training it on all 46 hours. Trial 7 stays.
+
+## 50. Where the position line is lost: the male voice's phrase ends
+
+The position line (how far each kind of syllable, by its place in the word and the phrase, is from the recordings' shape for
+that place: height, slope, curvature and local height, averaged) is the one line where the 300-sentence run is behind both
+v1 and OmniVoice: 0.427 against 0.207 and 0.378. Scored on its own, the 300 sentences' melody source (v1 speaking the
+corrected melody, before the rebuild) gives **0.195, ahead of v1**. So the melody corrector does not lose it; the rebuild does.
+
+| 300 test sentences: sum over the four syllable features of the bias against the recordings | before a comma | before a full stop | word-final | word-initial | word-medial | position error |
+|---|---|---|---|---|---|---|
+| v1 | 2.00 | 0.76 | 0.95 | 0.33 | 0.10 | 0.207 |
+| melody source (v1 speaking the corrected melody) | 1.16 | 0.58 | 0.13 | 1.09 | 0.96 | 0.195 |
+| new voice (the source rebuilt) | 3.07 | 2.83 | 0.78 | 0.80 | 1.06 | 0.427 |
+| OmniVoice | 3.50 | 1.58 | 1.00 | 1.04 | 0.44 | 0.378 |
+
+* **The phrase ends carry the loss**, and only in the male voice. Over the rhyme of a syllable before a comma or a full
+  stop (four quarters, semitones about its mean), the male recordings fall (+0.51, +0.27, −0.23, −0.55), and so does the
+  source (+0.39, +0.31, −0.13, −0.58); the new voice ends level and turns up (+0.04, −0.06, −0.16, +0.18), as OmniVoice
+  does (+0.12, −0.11, −0.20, +0.18). The female voice keeps its source's shape (change −0.04, −0.05, +0.01, +0.07).
+* **Not timing**: the new voice's rhyme starts and ends where the source's does (start +0 ms, end +6 ms on average), and
+  measured over the source's own rhyme its last quarter is still 0.48 st higher (median 0.31).
+* **The pitch tracks show two faults in the last 20–40 ms before the pause**: a two-octave jump (a squeak: about 480 Hz
+  straight after 120 Hz), and, more often, a rise of 2–4 semitones where the source falls into a low creak (source
+  81, 77, 70, 64 Hz; new voice 82, 91, 92, 94 Hz). The male voice keeps v1's first codebook only where v1 is voiced, and
+  the fill model makes everything else; at a phrase end it follows OmniVoice's own habit of ending the male voice on a rise.
+* **Holding v1's own codes there mends the pitch but costs naturalness** (`rebuild.py --final_codes N`: all of v1's
+  codes on the last N voiced frames before each pause of 4 or more frames, and on the frame after; 26 male dev150
+  sentences against the current male voice, trial 7 with the slip fix). With N = 2 (13.2 % of the male frames): pitch
+  error 256.7 against 264.1 cents, syllable height 0.662 against 0.631, syllable contour 2.90 against 3.03 st, none sure;
+  UTMOS 3.958 against 4.050 and its low tenth 3.745 against 3.924, both surely worse. With N = 1 (8.9 %): UTMOS 3.974,
+  surely worse. As in section 41, OmniVoice's codes and v1's do not join well. Not used.
+* **A source that falls more at phrase ends does mend it.** The rebuild follows its source's syllable-end shape on a
+  straight line with an upward offset (300 test sentences, male, last quarter of the rhyme: rebuild = 0.69 × source
+  + 0.28 st), so the melody corrector now adds a fall across each syllable before a comma or a full stop
+  (`MelodyCorrector(tilt_pos=...)`: a straight fall of A semitones from the syllable's first point to its last). With
+  A = 2 for the male voice (26 male dev150 sentences): v1 speaks 0.88 st of it into the last quarter (−0.69 → −1.57),
+  and the rebuild keeps 0.56 of that (−0.20 → −0.76), as the line predicts. Against the recordings, the rebuilt phrase-end
+  rhyme moves from (−0.84, −0.27, 0.00, +1.10) to (−0.19, −0.24, −0.08, +0.52), about where v1 is (−0.20, −0.27, 0.00,
+  +0.47). The slope bias before a full stop drops from +3.6 to +1.6 (standard errors 1.5 and 2.2). The male pitch error
+  drops from 264.1 to 253.5 cents, now below v1's 254.8 (not sure); UTMOS 4.035 against 4.050, DNSMOS 3.330 against
+  3.317, both not sure. The low tenth of UTMOS reads 0.05 lower (sure by the bootstrap), but a different source means a
+  different fill: the clip-to-clip change has an SD of 0.12 (mean −0.015, standard error 0.023), and three clips make the
+  low tenth. On 26 sentences there are only 12 syllables before a comma and 22 before a full stop, and their position
+  features have standard errors of 1 to 7, so the dev position error (0.391 against 0.488) cannot judge this; the 300 can.
+  Kept for the male voice (`TILT_POS="before comma:2;before full stop:2"`).
+* **The rest is the melody corrector's own bend at word-initial and word-medial syllables.** On the 300 its source
+  curves them down against the recordings (curvature: male −1.03 and −0.71, female −0.46 and −0.58, standard errors about
+  0.3; v1 −0.07 and −0.01, +0.49 and +0.12). With the corrector's change inside the syllable switched off at those two
+  places (`shape_pos={"word-initial": 0, "word-medial": 0}`; the whole-syllable moves and the tone push stay), on the 47
+  dev150 sentences at the candidate's settings, in v1's own sound: male word-initial −1.03 → −0.26 (v1 −0.24),
+  word-medial −1.49 → −0.96 (v1 −0.36), standard errors about 0.5; the female does not move (−1.50 → −1.58 and
+  −0.00 → +0.20) and shows no word-medial bend on dev. It costs the male 2.0 cents of pitch error (257.7 → 259.7) and
+  0.03 st of syllable contour. Kept for the male voice only.
+
+**The next 300-sentence check** therefore runs: female source at range 0.80 with tone fix 0.30 (section 47); male source
+as `d8r` with the phrase-end fall of 2 st and no change inside word-initial and word-medial syllables; both rebuilt by
+trial 7, the male with the slip fix (section 48).
+
+**On the dev sentences against OmniVoice** (OmniVoice on the 47 dev150 sentences, same prompts, 32 steps; the candidate
+before these two changes, female trial 7 from the narrower source, male trial 7 with the slip fix):
+
+| 47 dev150 sentences | CER (STT) | WER (STT) | UTMOS | UTMOS low tenth | DNSMOS | melody match | pitch error | syllable height | syllable contour |
+|---|---|---|---|---|---|---|---|---|---|
+| recordings | 0.031 | 0.159 | 3.90 | 3.62 | 3.35 | | | | |
+| v1 | 0.024 | 0.141 | 3.36 | 2.94 | 3.29 | 0.714 | 224 | 0.610 | 2.68 |
+| OmniVoice | 0.019 | 0.117 | 3.96 | 3.73 | 3.31 | 0.553 | 311 | 0.411 | 3.44 |
+| candidate | 0.019 | 0.125 | 4.03 | 3.84 | 3.31 | 0.718 | 228 | 0.635 | 2.65 |
+
+The candidate is ahead of OmniVoice on naturalness and every melody line, level on CER and clarity, and behind on WER
+(0.008). Against v1 it is behind on pitch error (by 4 cents, all of it the male voice) and on the position line. The
+closer lines need more sentences than this: on these 21 female sentences OmniVoice's tone gap is nearly the recordings',
+but on the 300 it is the furthest off (0.27 per voice, against 0.07 for the new voice and 0.04 for v1).
