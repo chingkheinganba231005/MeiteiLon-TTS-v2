@@ -16,6 +16,8 @@ Finished sentences are skipped. `--keep 0` keeps only v1's length; `--every 2`
 keeps v1's codes at every second frame, which leaves OmniVoice more freedom between them. `--voiced_dir DIR` keeps v1's codes
 only at the frames DIR/<id>.npy marks as voiced (one bool per frame), where all of the melody is, and lets OmniVoice make
 the consonants and pauses; `--voiced_grow N` widens (or, below 0, narrows) the voiced stretches by N frames on each side,
+`--final_grow N` keeps v1's codes for N more frames after each voiced stretch a pause follows (`--final_gap` frames),
+`--final_codes N` keeps all of v1's codes on the last N frames of such a stretch and the frame after (`--final_speakers`),
 and `--voiced_speakers M` does this only for the listed voices (FINDINGS section 23: it lifts the male voice's clarity);
 `--keep_quiet DB` still keeps v1's codes where its clip is more than DB below its loudest frame (pauses), so that
 OmniVoice makes only the unvoiced speech sounds there, not sound in the pauses (section 35).
@@ -79,6 +81,31 @@ def keep_only(codes, books: int, every: int, mask_id: int):
         import torch
         out[:, torch.arange(codes.shape[1]) % every != 0] = mask_id
     return out
+
+
+def phrase_ends(voiced, before: int, after: int, gap: int):
+    """Around the end of each voiced stretch that a pause follows (at least gap unvoiced frames, or the end of the clip):
+    its last `before` frames and the `after` unvoiced frames that follow, where a phrase's last syllable falls and fades,
+    often in a creak the voicing mask calls unvoiced."""
+    import numpy as np
+    v = np.asarray(voiced, bool)
+    out = np.zeros_like(v)
+    ends = np.flatnonzero(v[:-1] & ~v[1:]) + 1  # first unvoiced frame after each stretch
+    if len(v) and v[-1]:
+        ends = np.r_[ends, len(v)]
+    for e in ends:
+        run = np.argmax(v[e:]) if v[e:].any() else len(v) - e
+        if run >= gap or not v[e:].any():
+            start = e - before
+            while start < e and not v[start]:  # stay inside the stretch
+                start += 1
+            out[max(0, start):e + min(after, run)] = True
+    return out
+
+
+def final_offsets(voiced, n: int, gap: int):
+    """The n frames after the end of each voiced stretch that a pause follows (see phrase_ends)."""
+    return phrase_ends(voiced, 0, n, gap)
 
 
 def widen(voiced, n: int):
@@ -350,6 +377,13 @@ def main() -> None:
                     "source's voicing mask (--voiced_dir) leaves unvoiced, as context for the filling")
     ap.add_argument("--unvoiced_edge", action="store_true", help="with --unvoiced_all: only the unvoiced frames next to a voiced one")
     ap.add_argument("--voiced_grow", type=int, default=0, help="widen the voiced stretches by N frames (narrow if N < 0)")
+    ap.add_argument("--final_grow", type=int, default=0, help="with --voiced_dir: also keep v1's codes for N frames after each "
+                    "voiced stretch a pause follows (a phrase's fading last syllable)")
+    ap.add_argument("--final_gap", type=int, default=4, help="with --final_grow or --final_codes: a pause is at least this many "
+                    "unvoiced frames")
+    ap.add_argument("--final_codes", type=int, default=0, help="with --voiced_dir: keep v1's codes in all codebooks on the last N "
+                    "frames of each voiced stretch a pause follows, and the frame after (a phrase's falling last syllable)")
+    ap.add_argument("--final_speakers", nargs="*", help="with --final_codes: only these voices (default: all)")
     ap.add_argument("--keep_quiet", type=float, default=None,
                     help="with --voiced_dir: also keep v1's codes where its clip is this many dB below its loudest frame")
     ap.add_argument("--pad", type=float, default=0.1, help="silence added at each edge, seconds (OmniVoice's default)")
@@ -426,6 +460,8 @@ def main() -> None:
         ap.error(f"--step_guidance needs {a.num_step} weights, and goes without --layer_guidance")
     if (step_w or layer_w) and a.class_temperature > 0:
         ap.error("--step_guidance and --layer_guidance need --class_temperature 0")
+    if (a.final_codes or a.final_grow) and not a.voiced_dir:
+        ap.error("--final_codes and --final_grow need --voiced_dir")
     if a.unvoiced_all and not a.voiced_dir:
         ap.error("--unvoiced_all needs --voiced_dir")
     if a.unvoiced_bias and not (a.voiced_dir and a.code_voicing and a.text_guidance is not None):
@@ -479,6 +515,7 @@ def main() -> None:
         bad = widen(far > 0, a.fix_far_grow)
         if spot is not None:  # the spots re-made for the text keep OmniVoice's codes
             bad &= ~spot
+        bad &= ~(start[1:] != mask_id).all(0).numpy()  # frames given in all codebooks (--final_codes) stay as given
         if not bad.any():
             return tokens, ""
         b = torch.from_numpy(bad)
@@ -535,9 +572,16 @@ def main() -> None:
                 if a.voiced_dir and (not a.voiced_speakers or it["speaker"] in a.voiced_speakers):
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
                     v = widen(np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]], a.voiced_grow)
+                    if a.final_grow:
+                        v = v | final_offsets(v, a.final_grow, a.final_gap)
                     if a.keep_quiet is not None:
                         v = v | quiet_frames(x, codes.shape[1], hop, a.keep_quiet)
                     codes[:, torch.from_numpy(~v)] = model.config.audio_mask_id
+                if a.final_codes and (not a.final_speakers or it["speaker"] in a.final_speakers):
+                    v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
+                    v = np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]]
+                    hold = torch.from_numpy(phrase_ends(v, a.final_codes, 1, a.final_gap))
+                    codes[:, hold] = full[:, hold]
                 if it["speaker"] in a.unvoiced_all:
                     v = np.load(a.voiced_dir / f"{it['id']}.npy").astype(bool)
                     v = np.pad(v, (0, max(0, codes.shape[1] - len(v))))[: codes.shape[1]]

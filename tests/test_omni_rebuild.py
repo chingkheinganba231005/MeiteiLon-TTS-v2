@@ -120,3 +120,18 @@ def test_quiet_frames_marks_only_the_pauses():
                         np.sin(np.arange(2 * hop) / 3.0) * 0.05])
     q = quiet_frames(x, 8, hop, 35)
     assert q.tolist() == [True, True, False, False, False, True, False, False]
+
+
+def test_final_offsets_marks_frames_after_stretches_a_pause_follows():
+    import numpy as np
+    from meiteilon2.omni.rebuild import final_offsets, phrase_ends
+    v = np.array([0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0], bool)
+    # the stretch at 1-2 is followed by one unvoiced frame (no pause); the one at 4-5 by five (a pause); the last by the end
+    assert final_offsets(v, 2, 4).astype(int).tolist() == [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1]
+    assert final_offsets(v, 2, 6).astype(int).tolist() == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]
+    assert final_offsets(np.array([1, 1, 0], bool), 3, 4).astype(int).tolist() == [0, 0, 1]
+    # phrase_ends: the stretch's last frames and the frame after; a stretch running to the clip's end counts too
+    assert phrase_ends(v, 2, 1, 4).astype(int).tolist() == [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0]
+    assert phrase_ends(v, 3, 1, 4).astype(int).tolist() == [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0]
+    assert phrase_ends(np.array([0, 1, 1, 1], bool), 2, 1, 4).astype(int).tolist() == [0, 0, 1, 1]
+
