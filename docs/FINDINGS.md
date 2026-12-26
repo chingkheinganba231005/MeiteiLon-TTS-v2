@@ -1985,3 +1985,48 @@ The candidate of section 50, on all 300 test sentences (`bench/r300_cand.json`):
 * Against v1, the five lines that fail are all slightly behind, none surely: syllable height, syllable contour, position, tone AUC and tone gap.
 * Against OmniVoice, they are the four error rates (two surely worse) and bad clips (the one clip under 3.0).
 * Against OmniVoice, clarity and pitch movement went from sure gains to gains that are not sure. They still pass.
+
+
+## 52. Where the remaining gaps come from
+
+**The recognizer gap against OmniVoice, by voice** (the 300 test sentences of section 51; analysis only, nothing chosen
+on them). Character errors:
+
+| | female (8366 characters) | male (9346 characters) |
+|---|---|---|
+| IndicConformer: v1 / OmniVoice / newest | 284 / 182 / 208 | 384 / 205 / 229 |
+| MeiteiLon STT: v1 / OmniVoice / newest | 302 / 200 / 229 | 381 / 220 / 249 |
+| errors above both v1 and OmniVoice in the same sentence (IndicConformer / STT) | 14 / 11 | 15 / 8 |
+
+* Both voices are behind OmniVoice by about the same amount (24 to 29 characters per recognizer each).
+* About half of the excess is made in the rebuild itself, the rest is v1's way of saying a word (section 38). Examples
+  made in the rebuild: ꯅꯨꯄꯤ ꯑꯃ ꯑꯣꯏꯅ is heard with ꯑꯃ twice by both recognizers, and in ꯚꯒꯚꯗ꯭ꯔ the ꯚ becomes ꯕ.
+* One sentence, a run of Greek names (MNI_M_WIKI_01092), carries 21 of the 108 extra characters.
+
+**On the 47 dev sentences the two are level** (IndicConformer 50 against 50 character errors, STT 62 against 62). A 10 %
+difference is 5 errors there, so the dev subset is too small to choose a recognizer setting.
+
+**Looser spots with pitch guidance** (`--fix_spots -1.25 --pitch_guidance 1`, 47 dev sentences, against the same
+settings without them): MeiteiLon STT's word errors 0.111 against 0.124 (ahead, not sure), IndicConformer's 0.114 against
+0.111 (behind, not sure). The melody holds (pitch error 221.8 against 222.4 cents, syllable contour 2.65 against 2.69 st):
+the guidance keeps what section 40's looser spots lost. Not used, because the two recognizers disagree.
+
+**A pronunciation judge outside the scorecard does not work.** OmniVoice's likelihood of a take given its text (trial 4,
+codes hidden a quarter at a time, with and without the text and prompt, as in section 38) was asked which of two takes of
+each dev sentence is said better. In the 22 sentences where the two takes' recognizer errors differ, the take it ranked
+higher had fewer errors only 7 to 10 times out of 22, whichever score was used (codebook 0 or all codebooks, with the text
+or the text's effect). Picking by it gives 112 to 117 character errors against 110.5 for either take. Not used.
+
+**The take that follows its own source more closely.** The rebuild's pitch is 86 cents (RMS) from its own source's, against
+222 cents from the recording's (scorecard pitch match against the source clip, `src_fidelity.py`, no recording used). Of the two takes above, the one closer to its source is also closer to the recording in 30 of the 47 sentences.
+Picking it gives pitch error 217.9 cents against 222.4 and 221.8, with the other lines within noise. The fair test is two
+takes made with the same settings (next section).
+
+**The position line pools both voices.** v1's 0.207 is helped by its female and male biases cancelling before a full stop:
+the curvature of the last syllable is +2.34 st (female) and -1.93 st (male) against the recordings, +0.42 pooled. The
+newest version's do not cancel (+2.18 and +0.63, so +1.51 pooled). Per voice it is close to v1 (female 0.380 against
+0.328, male 0.370 against 0.470). Every version, the melody source included, gives the female voice's last syllable before
+a full stop about 2 st more curvature than the speaker gives it. That comes from v1's melody.
+
+**One 4-thread process instead of four 1-thread workers** rebuilds each sentence 3.5 times faster, but the total is the
+same (about 75 to 100 s per sentence either way), so the rebuild keeps `--jobs 4`.
