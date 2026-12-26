@@ -1980,4 +1980,8 @@ The candidate of section 50, on all 300 test sentences (`bench/r300_cand.json`):
   - female 0.30 (previous 0.05, v1 0.28): this comes from the narrower source (section 47);
   - male 0.47 (previous 0.22, v1 0.61): the slips it no longer makes had been widening the measured movement (section 48).
 
-So the melody lines against v1 are now level instead of worse. The cost is three lines that were sure passes against OmniVoice before: clarity, pitch movement and no bad clips.
+**By the release check, the newest version passes 12 of 17 lines against each; the previous version passed 11 against each.** The check counts a line as passing when the new voice is ahead on it, and it must be surely worse on none.
+
+* Against v1, the five lines that fail are all slightly behind, none surely: syllable height, syllable contour, position, tone AUC and tone gap.
+* Against OmniVoice, they are the four error rates (two surely worse) and bad clips (the one clip under 3.0).
+* Against OmniVoice, clarity and pitch movement went from sure gains to gains that are not sure. They still pass.

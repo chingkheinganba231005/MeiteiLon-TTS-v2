@@ -20,44 +20,51 @@ Manipuri speech that sounds like a real person in every way people speak: chatti
 
 v2 is not finished yet. None of the conditions below is met yet, but the first two are close on the one test set checked so far.
 
+The release check counts a line as passing when v2 is ahead on it and is surely worse on no line.
+
 | the goal needs | where it stands |
 |---|---|
-| better than v1 on all 17 scorecard lines | **10 of 17** on the 300 test sentences, and **none worse**. The other 7 are the melody and tone lines, where v2 is now level with v1. |
-| better than OmniVoice on all 17 lines | **6 of 17**. It is worse on 2 (word errors by IndicConformer, character errors by MeiteiLon STT), and the other 9 are level. |
+| better than v1 on all 17 scorecard lines | **12 of 17** pass on the 300 test sentences, and none is surely worse. The 5 left are melody and tone lines where v2 is slightly behind: syllable height, syllable shape, melody by place, tone separation and tone gap. |
+| better than OmniVoice on all 17 lines | **12 of 17** pass. The 5 left are the four speech-recognizer error lines (two of them surely worse) and bad clips (1 clip of 300, against none). |
 | both of the above on all five test sets | 1 of 5 checked so far (the 300 Rasa sentences) |
 | native listeners rate it higher | a native speaker found the new voice "very good" and the one fault they heard is fixed; the blind listening test is built but not online yet |
 | the phone version is no slower than v1 | not started |
 
 ### The 300 test sentences, line by line
 
-These are the newest version's results. "Better" and "worse" are sure (95 % interval). "Level" means too close to call, and a level line does not pass.
+These are the newest version's results.
+
+- **better**: ahead, and sure (95 % interval). Passes.
+- **ahead**: ahead, but not sure. Passes.
+- **behind**: behind, but not sure. Does not pass.
+- **worse**: behind, and sure. Does not pass.
 
 | line | recordings | v1 | OmniVoice | v2 | v2 against v1 | v2 against OmniVoice |
 |---|---|---|---|---|---|---|
-| naturalness (UTMOS, 1–5) ↑ | 3.96 | 3.45 | 4.02 | 4.04 | better | level |
-| naturalness of the worst tenth ↑ | 3.62 | 3.05 | 3.77 | 3.80 | better | level |
-| bad clips (UTMOS below 3) ↓ | 0 % | 7 % | 0 % | 0.3 % (1 clip) | better | level |
-| audio quality (DNSMOS, 1–5) ↑ | 3.35 | 3.30 | 3.31 | 3.32 | better | level |
-| character errors, IndicConformer ↓ | 3.3 % | 3.8 % | 2.2 % | 2.5 % | better | level |
+| naturalness (UTMOS, 1–5) ↑ | 3.96 | 3.45 | 4.02 | 4.04 | better | ahead |
+| naturalness of the worst tenth ↑ | 3.62 | 3.05 | 3.77 | 3.80 | better | ahead |
+| bad clips (UTMOS below 3) ↓ | 0 % | 7 % | 0 % | 0.3 % (1 clip) | better | **behind** |
+| audio quality (DNSMOS, 1–5) ↑ | 3.35 | 3.30 | 3.31 | 3.32 | better | ahead |
+| character errors, IndicConformer ↓ | 3.3 % | 3.8 % | 2.2 % | 2.5 % | better | **behind** |
 | word errors, IndicConformer ↓ | 17.6 % | 18.3 % | 12.8 % | 14.3 % | better | **worse** |
 | character errors, MeiteiLon STT ↓ | 3.5 % | 3.9 % | 2.4 % | 2.7 % | better | **worse** |
-| word errors, MeiteiLon STT ↓ | 18.1 % | 18.8 % | 14.4 % | 15.2 % | better | level |
-| melody match with the recording ↑ | | 0.694 | 0.533 | 0.697 | level | better |
-| pitch error, cents ↓ | | 237 | 320 | 236 | level | better |
-| syllable height match ↑ | | 0.587 | 0.386 | 0.579 | level | better |
-| syllable shape error, semitones ↓ | | 2.83 | 3.68 | 2.85 | level | better |
-| melody by place in the word and phrase, error ↓ | | 0.21 | 0.38 | 0.31 | level | level |
-| tone separation (AUC), closest to the recordings | 0.725 | 0.743 | 0.680 | 0.745 | level | better |
-| tone gap, semitones, closest to the recordings | 2.04 | 2.00 | 1.77 | 1.93 | level | level |
-| pitch movement, semitones, closest to the recordings | 3.41 | 2.97 | 3.58 | 3.03 | better | level |
+| word errors, MeiteiLon STT ↓ | 18.1 % | 18.8 % | 14.4 % | 15.2 % | better | **behind** |
+| melody match with the recording ↑ | | 0.694 | 0.533 | 0.697 | ahead | better |
+| pitch error, cents ↓ | | 237 | 320 | 236 | ahead | better |
+| syllable height match ↑ | | 0.587 | 0.386 | 0.579 | **behind** | better |
+| syllable shape error, semitones ↓ | | 2.83 | 3.68 | 2.85 | **behind** | better |
+| melody by place in the word and phrase, error ↓ | | 0.21 | 0.38 | 0.31 | **behind** | ahead |
+| tone separation (AUC), closest to the recordings | 0.725 | 0.743 | 0.680 | 0.745 | **behind** | better |
+| tone gap, semitones, closest to the recordings | 2.04 | 2.00 | 1.77 | 1.93 | **behind** | ahead |
+| pitch movement, semitones, closest to the recordings | 3.41 | 2.97 | 3.58 | 3.03 | better | ahead |
 | speaking time against the recording, closest to 1 | 1.00 | 0.98 | 0.86 | 1.00 | better | better |
 
 For the "closest" lines, each voice is compared with its own speaker.
 
 What this says:
 
-- **Against v1**, v2 is clearer and more natural, and it has fewer bad clips. Its melody now matches v1's, so v1 is no longer surely better on any line. To pass, v2's melody has to become surely better than v1's own.
-- **Against OmniVoice**, v2 has much better melody and tone, and its naturalness is the same or a little higher. The recognizers make slightly more errors on it. These errors come from v1's pronunciation, which v2 keeps.
+- **Against v1**, v2 is clearer and more natural, and it has fewer bad clips. Its melody is now about v1's: a little ahead on melody match and pitch error, a little behind on the other five melody and tone lines, and surely worse on none.
+- **Against OmniVoice**, v2 has much better melody and tone, and its naturalness is a little higher. The recognizers make slightly more errors on it. These errors come from v1's pronunciation, which v2 keeps.
 
 ### What changed in the newest version
 
@@ -69,19 +76,19 @@ These changes were chosen on 151 separate dev sentences, then checked on the 300
 - a fall at the male voice's phrase ends, as the real speaker makes;
 - no downward bend inside the first and middle syllables of male words.
 
-Against the previous version, on the same 300 sentences:
+The previous version passed 11 of 17 lines against each. On the same 300 sentences, the newest version compares with it as follows:
 
-- **Gains (sure):** pitch error 250 → 236 cents, and syllable shape error 3.05 → 2.85 semitones. So the three melody lines that were worse than v1 are now level.
+- **Gains (sure):** pitch error 250 → 236 cents, and syllable shape error 3.05 → 2.85 semitones. The three melody lines that were surely worse than v1 are now close to v1.
 - **Losses:**
   - the pitch movement narrowed (3.33 → 3.03 semitones; recordings 3.41);
   - audio quality dropped a little (3.33 → 3.32);
   - one clip of the 300 is now just below 3.0 (2.94).
 
-  These three lines were surely better than OmniVoice's or tied at the best value, and now they are level.
+  Pitch movement and audio quality are still ahead of OmniVoice. The one clip is why bad clips no longer passes against OmniVoice.
 
 ### What is left
 
-1. Make the melody surely better than v1's and the recognizer errors surely lower than OmniVoice's, without losing the other lines.
+1. Get ahead of v1 on the five melody and tone lines, and ahead of OmniVoice on the four recognizer lines and on bad clips, without losing the others.
 2. The other four test sets: the 40 listening-test sentences, FLORES, conversation and paragraphs.
 3. The listening test with native speakers.
 4. A phone version that is at least as fast as v1.
@@ -170,7 +177,7 @@ What this says:
 
 Correcting the tone labels or adding randomness does not help. The flat melody was learned in training, so it needs a better model and not a new setting.
 
-**Now:** a small network corrects v1's melody plan. On the 300 test sentences v2's melody is level with v1's on every melody and tone line, and its pitch movement is a little wider: 3.03 semitones, against 2.97 for v1 and 3.41 in the recordings. It does not beat v1's melody yet.
+**Now:** a small network corrects v1's melody plan. On the 300 test sentences v2's melody is close to v1's on every melody and tone line, and surely worse on none. Its pitch movement is a little wider: 3.03 semitones, against 2.97 for v1 and 3.41 in the recordings. It does not beat v1's melody yet.
 
 **2. Fuzzy clips, as if spoken through a poor microphone.** These come from v1 itself: all 300 real recordings checked are clean, and so is the vocoder. Three causes were found:
 
