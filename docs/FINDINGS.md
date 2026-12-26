@@ -1936,3 +1936,48 @@ The candidate is ahead of OmniVoice on naturalness and every melody line, level 
 (0.008). Against v1 it is behind on pitch error (by 4 cents, all of it the male voice) and on the position line. The
 closer lines need more sentences than this: on these 21 female sentences OmniVoice's tone gap is nearly the recordings',
 but on the 300 it is the furthest off (0.27 per voice, against 0.07 for the new voice and 0.04 for v1).
+
+## 51. The newest version on all 300 test sentences
+
+The candidate of section 50, on all 300 test sentences (`bench/r300_cand.json`):
+
+- the female source at range 0.80 with the tone fix at 0.30;
+- the male source with the phrase-end fall of 2 st and no change inside word-initial and word-medial syllables;
+- both sources the most typical of 8 draws, at the speakers' rate;
+- rebuilt by trial 7 with the bundle's options, the male voice with the slip fix (`--fix_far 6 --fix_far_codes`).
+
+| | recordings | v1 | previous (section 39) | newest | OmniVoice |
+|---|---|---|---|---|---|
+| CER / WER | 0.033 / 0.176 | 0.038 / 0.183 | 0.023 / 0.139 | 0.025 / 0.143 | 0.022 / 0.128 |
+| CER / WER (STT) | 0.035 / 0.181 | 0.039 / 0.188 | 0.026 / 0.150 | 0.027 / 0.152 | 0.024 / 0.144 |
+| UTMOS / low tenth | 3.96 / 3.62 | 3.45 / 3.05 | 4.03 / 3.73 | 4.04 / 3.80 | 4.02 / 3.77 |
+| bad clips | 0 | 7 % | 0 | 1 clip (0.3 %) | 0 |
+| DNSMOS | 3.35 | 3.30 | 3.33 | 3.32 | 3.31 |
+| pitch correlation / error (cents) | | 0.694 / 237 | 0.690 / 250 | 0.697 / 236 | 0.533 / 320 |
+| syllable height corr. / contour error (st) | | 0.587 / 2.83 | 0.561 / 3.05 | 0.579 / 2.85 | 0.386 / 3.68 |
+| tone AUC / gap (st) | 0.725 / 2.04 | 0.743 / 2.00 | 0.727 / 1.99 | 0.745 / 1.93 | 0.680 / 1.77 |
+| pitch movement (st) | 3.41 | 2.97 | 3.33 | 3.03 | 3.58 |
+| position error (both voices pooled) | | 0.207 | 0.427 | 0.307 | 0.378 |
+| length against the recording | 1.00 | 0.98 | 1.00 | 1.00 | 0.86 |
+| likeness to the speaker (not a line) | 0.844 | 0.843 | 0.822 | 0.816 | 0.812 |
+
+* **Against v1: better on 10 lines, worse on none** (section 39: worse on 3).
+  - Better: naturalness and its low tenth, bad clips, clarity, all four error rates, pitch movement and length.
+  - Level: pitch correlation (+0.002), pitch error (+0.1 cents, −5.4 to +5.6), syllable height (−0.008), syllable contour (−0.02 st), position, tone AUC and tone gap.
+* **Against OmniVoice: better on 6 lines, worse on 2.**
+  - Better: pitch correlation and error, syllable height and contour, tone AUC, length.
+  - Worse: IndicConformer's word errors (−0.015, −0.028 to −0.002) and MeiteiLon STT's character errors (−0.0033, −0.0058 to −0.0008).
+  - Level: naturalness and its low tenth, clarity, the other two error rates, position, tone gap and pitch movement.
+  - Also level: bad clips. One clip of the 300 is under 3.0 (MNI_F_CONV_02413, at 2.94).
+* **Against the previous version** (paired, on the same 300 sentences):
+  - Sure gains: pitch error 14.0 cents better (8.6 to 19.1) and syllable contour 0.20 st better.
+  - Sure losses: pitch movement further from the recordings (−0.25 per voice) and clarity −0.017.
+  - The other lines are within noise. The error rates read slightly higher (CER STT +0.0006, WER +0.0044), but this is not sure.
+* **By voice.**
+  - Pitch error (v1 / previous / newest): female 199.6 / 211.6 / 204.1, male 273.4 / 289.3 / 268.8. The male voice now beats v1's pitch error by 4.6 cents. The female is 4.5 cents behind, though on 21 dev sentences it was 2.1 ahead.
+  - Position error: female 0.380 (v1 0.328, previous 0.255), male 0.370 (v1 0.470, previous 0.732). Pooled over both voices, opposite biases cancel: 0.307 against v1's 0.207 and OmniVoice's 0.378.
+* **The pitch movement narrowed in both voices.** The gap to the recordings, per voice:
+  - female 0.30 (previous 0.05, v1 0.28): this comes from the narrower source (section 47);
+  - male 0.47 (previous 0.22, v1 0.61): the slips it no longer makes had been widening the measured movement (section 48).
+
+So the melody lines against v1 are now level instead of worse. The cost is three lines that were sure passes against OmniVoice before: clarity, pitch movement and no bad clips.
