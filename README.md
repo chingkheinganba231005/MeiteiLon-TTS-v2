@@ -16,9 +16,135 @@ Manipuri speech that sounds like a real person in every way people speak: chatti
 
 **The rule: better than v1 AND Omnivoice at everything.** A v2 that sounds more natural but is harder to understand is not finished. v2 is released only when it beats v1 and Omnivoice on every line of the scorecard, on all five test sets, and native listeners rate it higher. One command checks this (see [Check a system against v1](#check-a-system-against-v1)).
 
-## Where things stand
+## How close we are
 
-40 held-out sentences, every system scored by the same code. OmniVoice is an open multilingual model, scored here as released, without any extra Manipuri training from us. It is the first candidate to build v2 on.
+v2 is not finished yet. None of the conditions below is met yet, but the first two are close on the one test set checked so far.
+
+| the goal needs | where it stands |
+|---|---|
+| better than v1 on all 17 scorecard lines | **10 of 17** on the 300 test sentences |
+| better than OmniVoice on all 17 lines | **9 of 17** on the same sentences (8 better, and neither has bad clips, which counts as a pass) |
+| both of the above on all five test sets | 1 of 5 checked so far (the 300 Rasa sentences) |
+| native listeners rate it higher | a native speaker found the new voice "very good" and the one fault they heard is fixed; the blind listening test is built but not online yet |
+| the phone version is no slower than v1 | not started |
+
+### The 300 test sentences, line by line
+
+This is the last full check of v2, made before the changes listed under [Since that check](#since-that-check). "Better" and "worse" are sure (95 % interval). "Level" means too close to call, and a level line does not pass.
+
+| line | recordings | v1 | OmniVoice | v2 so far | v2 against v1 | v2 against OmniVoice |
+|---|---|---|---|---|---|---|
+| naturalness (UTMOS, 1–5) ↑ | 3.96 | 3.45 | 4.02 | 4.03 | better | level |
+| naturalness of the worst tenth ↑ | 3.62 | 3.05 | 3.77 | 3.73 | better | level |
+| bad clips (UTMOS below 3) ↓ | 0 % | 7 % | 0 % | 0 % | better | pass (both 0) |
+| audio quality (DNSMOS, 1–5) ↑ | 3.35 | 3.30 | 3.31 | 3.33 | better | better |
+| character errors, IndicConformer ↓ | 3.3 % | 3.8 % | 2.2 % | 2.3 % | better | level |
+| word errors, IndicConformer ↓ | 17.6 % | 18.3 % | 12.8 % | 13.9 % | better | level |
+| character errors, MeiteiLon STT ↓ | 3.5 % | 3.9 % | 2.4 % | 2.6 % | better | **worse** |
+| word errors, MeiteiLon STT ↓ | 18.1 % | 18.8 % | 14.4 % | 15.0 % | better | level |
+| melody match with the recording ↑ | | 0.694 | 0.533 | 0.690 | level | better |
+| pitch error, cents ↓ | | 237 | 320 | 250 | **worse** | better |
+| syllable height match ↑ | | 0.587 | 0.386 | 0.561 | **worse** | better |
+| syllable shape error, semitones ↓ | | 2.83 | 3.68 | 3.05 | **worse** | better |
+| melody by place in the word and phrase, error ↓ | | 0.21 | 0.38 | 0.43 | level | level |
+| tone separation (AUC), closest to the recordings | 0.725 | 0.743 | 0.680 | 0.727 | level | better |
+| tone gap, semitones, closest to the recordings | 2.04 | 2.00 | 1.77 | 1.99 | level | level |
+| pitch movement, semitones, closest to the recordings | 3.41 | 2.97 | 3.58 | 3.33 | better | better |
+| speaking time against the recording, closest to 1 | 1.00 | 0.98 | 0.86 | 1.00 | better | better |
+
+For the "closest" lines, each voice is compared with its own speaker.
+
+What this says:
+
+- **Against v1**, v2 is clearer and more natural, and it has no bad clips. It keeps a little less of the melody. When OmniVoice rebuilds v1's speech, a few frames slip an octave, mostly in the male voice, and the male voice ends its phrases on a rise.
+- **Against OmniVoice**, v2 has much better melody and tone and the same naturalness. MeiteiLon STT makes slightly more character errors on it. These errors come from v1's pronunciation, which v2 keeps.
+
+### Since that check
+
+These changes were chosen on 151 separate dev sentences, never on the test sentences. A check of this newest version on the 300 test sentences is running, and this page will be updated with its result.
+
+- **A better fill model** (CPU trial 7), which is given the pitch. On the dev sentences its melody match reaches v1's and its syllable height match goes above v1's, though neither is sure on 47 sentences.
+- **A narrower female melody.** On 21 female dev sentences the female voice now beats v1 on every melody line:
+  - pitch error 183.9 against 186.0 cents;
+  - melody match 0.773 against 0.764;
+  - syllable height 0.654 against 0.603;
+  - syllable shape 1.97 against 2.20 semitones.
+- **The male octave slips repaired.** They are found without the recording and made again. Male pitch error drops by 7.6 cents (sure).
+- **A fall at the male voice's phrase ends**, as the real speaker makes. Male pitch error drops from 264.1 to 253.5 cents, just below v1's 254.8 (not yet sure on 26 sentences).
+- **No downward bend inside the first and middle syllables of male words.** The first syllable's shape now matches v1's.
+
+On 47 dev sentences, before the last two changes:
+
+| 47 dev sentences | v1 | OmniVoice | v2 now |
+|---|---|---|---|
+| character errors (MeiteiLon STT) ↓ | 2.4 % | **1.9 %** | **1.9 %** |
+| word errors (MeiteiLon STT) ↓ | 14.1 % | **11.7 %** | 12.5 % |
+| naturalness (UTMOS) ↑ | 3.36 | 3.96 | **4.03** |
+| naturalness of the worst tenth ↑ | 2.94 | 3.73 | **3.84** |
+| audio quality (DNSMOS) ↑ | 3.29 | **3.31** | **3.31** |
+| melody match ↑ | 0.714 | 0.553 | **0.718** |
+| pitch error, cents ↓ | **224** | 311 | 228 |
+| syllable height match ↑ | 0.610 | 0.411 | **0.635** |
+| syllable shape error, semitones ↓ | 2.68 | 3.44 | **2.65** |
+
+### What is left
+
+1. The 300-sentence check of the newest version (running now).
+2. The other four test sets: the 40 listening-test sentences, FLORES, conversation and paragraphs.
+3. The listening test with native speakers.
+4. A phone version that is at least as fast as v1.
+
+## How the v2 voice is made
+
+v2 joins v1's melody to OmniVoice's sound. No model is trained from scratch.
+
+```
+Meitei Mayek text
+  → v1 speaks it, with a corrected melody plan                      (tone and melody)
+  → OmniVoice's audio codec turns that speech into 8 layers of codes
+  → the first layer, which holds most of the melody, is kept
+  → OmniVoice, fine-tuned on Rasa, fills in the other 7 layers      (natural sound, the real speaker's voice)
+  → speech
+```
+
+Two repairs run inside the rebuild:
+
+- OmniVoice finds the words that v1 says wrongly and makes them again.
+- In the male voice, rare octave slips are found and made again.
+
+## Important things done so far
+
+- **A scorecard and a release check.** The scorecard has 17 lines:
+  - character and word errors from two speech recognizers (IndicConformer and MeiteiLon STT);
+  - predicted naturalness (UTMOS) and audio quality (DNSMOS);
+  - melody, tone and timing against the real recording.
+
+  One command compares two systems sentence by sentence and says better, worse or not sure for every line.
+- **A tone score that works on any system.** It finds the syllables in the audio itself, so v1, v2 and other systems are measured the same way. Its syllable starts are within 19 ms of the true position (median).
+- **Test sets kept apart.** Five test sets are kept out of training. Settings are chosen on 151 other Rasa sentences, so the test sentences are used only for checking.
+- **The data survey.** It found about 72 clean hours from 4 voices. The larger IndicVoices sets are mostly noisy.
+- **The combined voice** described above. So far it has needed no paid training.
+- **A corrected melody plan for v1.** A small network learned how v1's planned pitch differs from a real speaker's. It learned this from 2,147 recordings that v1 never trained on. The plan is better for both voices on all test sets, and the speech is no longer flat.
+- **Nine training trials of OmniVoice on a CPU.** Trial 7 is the one in use. Trials 8 and 9 trained longer, on the same speech and on 4 hours of new speech, and gained nothing sure. So there is no case yet for a paid GPU run on all the data.
+- **Fuzzy clips.** The causes were found, and none of v2's 300 test clips is poor (see [What v2 must fix](#what-v2-must-fix)).
+- **Faults a native listener heard, fixed.**
+  - A voice that changed into another inside one clip, fixed with a more typical voice prompt.
+  - ꯄꯤꯖꯖꯥ (pizza), which was read as written and is now read as ꯄꯤꯖꯥ.
+
+  The new voice is still a little less like the real speaker than v1 (0.822 against 0.843 on the 300; OmniVoice 0.812). Most of this is lost in OmniVoice's audio codec. Likeness is not a scorecard line.
+- **Sentence length.** A small model is built on the Manipuri syllable parser and fitted on 23,401 real clips. Its average error on 300 held-out sentences is 8.2 %, against 9.4 % for v1 and 11.8 % for OmniVoice's rule.
+- **What a real person scores on melody.**
+  - A second speaker reading the same sentence matches the recording at 0.51.
+  - The same speaker reading it twice matches at 0.74.
+  - v1 is at 0.70, so it is already close to how a speaker repeats their own melody.
+- **A check that each clip says its text.** It found 3 of 2,291 training clips whose text was wrong, and it drops such clips in the data preparation.
+- **Fairer clarity scores.** One recognizer drops the first words of clips that start with silence, so every clip is now trimmed the same way.
+
+Every measurement, with its method, is in [docs/FINDINGS.md](docs/FINDINGS.md).
+
+## Starting point
+
+These scores were taken before any v2 work, on 40 held-out sentences, with every system scored by the same code. OmniVoice is an open multilingual model, scored here as released, without any extra Manipuri training from us.
 
 | | recordings | v1 | OmniVoice | Indic-TTS FastPitch | Indic Parler-TTS |
 |---|---|---|---|---|---|
@@ -52,11 +178,15 @@ What this says:
 
 Correcting the tone labels or adding randomness does not help. The flat melody was learned in training, so it needs a better model and not a new setting.
 
+**Now:** a small network corrects v1's melody plan. On the 300 test sentences v2's pitch movement is 3.33 semitones, against 2.97 for v1 and 3.41 in the recordings, and its tone separation is as close to the recordings as v1's. Its pitch error and syllable shape are still a little behind v1's.
+
 **2. Fuzzy clips, as if spoken through a poor microphone.** These come from v1 itself: all 300 real recordings checked are clean, and so is the vocoder. Three causes were found:
 
 - dotted abbreviations such as ꯑꯥꯏ.ꯗꯤ. were read as many tiny sentences (already fixed in this repo's text frontend);
 - English loanwords, which the training data hardly covers;
 - chance: the same sentence can come out better or worse each time.
+
+**Now:** none of v2's 300 test clips is below 3.0 on predicted naturalness (v1: 7 %), and its worst tenth scores 3.73 against v1's 3.05 (recordings 3.62). The listening test has to confirm this.
 
 ## Speech data
 
@@ -71,41 +201,14 @@ Measured on 50 to 60 random clips from each source:
 
 So there are about 72 clean hours from 4 voices. The IndicVoices sets have the many speakers and the real conversation, but training on them as they are would teach the model the "poor microphone" sound. v2 tells the model which recordings are clean and always speaks with the clean label.
 
-## Results so far
-
-- **v1's melody with OmniVoice's sound.** The best voice so far, and it needed no new training. OmniVoice writes speech in 8 layers of codes, and the first layer holds most of the melody. v1 speaks the sentence, its first layer is kept, and OmniVoice fills in the other seven in the real speaker's voice. On 40 test sentences:
-
-  | | v1 | OmniVoice | combined | combined, newest |
-  |---|---|---|---|---|
-  | naturalness (UTMOS) | 3.41 | 3.91 | 3.92 | 3.87 |
-  | melody match with the recording | 0.69 | 0.45 | 0.67 | 0.69 |
-  | pitch movement, semitones (closest to 3.58) | 2.97 | 3.43 | 2.99 | 3.42 |
-  | character errors | 4.9 % | 3.9 % | 3.4 % | 3.6 % |
-  | bad clips | 17 % | 0 % | 0 % | 3 % |
-  | clarity (DNSMOS) | 3.26 | 3.41 | 3.24 | 3.25 |
-  | likeness to the real speaker's voice | 0.83 | 0.72 | 0.70 | 0.78 |
-
-  The newest version has a corrected melody and a more typical voice prompt. It is surely better than v1 on 7 of the 17 lines and surely worse on none. Against OmniVoice it is better on 5 and worse on 1 (clarity). The other lines are too close to call on 40 sentences, so the goal is not reached yet.
-
-  On 300 sentences the newest version is surely better than v1 on 8 lines: naturalness (3.97 against 3.45), its worst clips, all four error lines (3.0 % character errors against 3.8 %), bad clips (0 % against 7 %) and pitch movement. It is surely worse on 4 tone lines because it overdoes the tones: falling and level syllables differ by 2.58 semitones, against 2.04 in the recordings and 2.00 in v1. The melody correction causes this, and a fix is being tested. It is also less like the real speaker (0.81 against 0.84).
-- **A corrected melody plan.** A small network learned from 2,147 recordings v1 never trained on how v1's planned pitch differs from a real speaker's. The plan gets better for both voices on all test sets, and the speech is no longer flat. Only part of the gain in the plan reaches the speech so far, and in the female voice the syllable melody is not better yet.
-- **A fault only a listener noticed.** A native speaker heard the new voice change into another voice inside one clip. A new check that recognizes speakers confirms it, and shows the new voice is less like the real speaker (0.69) than v1 is (0.83). Part of this comes from OmniVoice's audio codec, and part from a voice prompt that was not typical of the male speaker. A more typical prompt brings it back to 0.78, and that clip no longer changes voice at the start. It is still behind v1.
-- **Sentence length.** OmniVoice decides how long a sentence lasts with a fixed rule, and it is usually too short. A small model built on the Manipuri syllable parser and fitted on 23,401 real clips is closer. Average error on 300 held-out sentences: **8.2 %**, against 9.4 % for v1 and 11.8 % for OmniVoice's rule. It has to know the speaking style; without it the error is 10.5 %.
-- **Training trials of OmniVoice on a CPU.** Trial 1 (34 minutes of speech) lowered the loss on unheard clips from 4.16 to 4.01 but made the melody flatter. Trial 2 (4 hours, all emotions) reached 3.99 and brought most of the pitch movement back. It is clearer and more natural than v1, and it learned which way Manipuri pitch moves inside a word, which the original model gets wrong. On the four lines that compare melody with the recording it is still surely behind v1, so there is no GPU run yet. Trial 3 learned five times faster and got worse on both the loss and the speech, but moved the melody inside words the right way again.
-- **What a real person scores on melody.** For 46 test sentences a second person's recording was put in the place of a system. It matches the first recording less closely than v1 does (pitch correlation 0.51 against 0.70). The same person reading a sentence twice (23 sentences) matches at 0.74. So v1 is already close to how a speaker repeats their own melody, and OmniVoice (0.38 to 0.45) still has a long way to go.
-- **A tone score that works on any system.** It finds the syllables in the audio itself, so v1, v2 and other systems can be compared. Its syllable starts are within 19 ms of the true position (median).
-- **Fairer clarity scores.** One recognizer drops the first words of clips that start with silence, which had made other systems look worse than they are in v1's benchmark. Every clip is now trimmed the same way.
-
-Every measurement, with its method, is in [docs/FINDINGS.md](docs/FINDINGS.md).
-
 ## Plan
 
 | step | what | status |
 |---|---|---|
-| 1 | Scorecard and listening test | scorecard works; listening test built, not online yet |
-| 2 | Data: survey, cleaning, quality labels | survey done |
-| 3 | Choose the base model: OmniVoice, F5-TTS or CosyVoice | OmniVoice: three CPU trials done; combined with v1's melody it is the best voice so far |
-| 4 | Main training: all data, tone, emotion, paragraphs | |
+| 1 | Scorecard and listening test | scorecard done; listening test built, not online yet |
+| 2 | Data: survey, cleaning, quality labels | survey done; clips that do not say their text are dropped |
+| 3 | Base model: OmniVoice, F5-TTS or CosyVoice | building on OmniVoice: nine CPU trials, and the combined voice is the best so far |
+| 4 | Main training: all data, tone, emotion, paragraphs | waits until a CPU trial shows that more training helps |
 | 5 | Phone version that runs offline | |
 | 6 | Voice cloning, with consent and a watermark | |
 
