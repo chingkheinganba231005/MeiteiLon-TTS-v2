@@ -2030,3 +2030,49 @@ a full stop about 2 st more curvature than the speaker gives it. That comes from
 
 **One 4-thread process instead of four 1-thread workers** rebuilds each sentence 3.5 times faster, but the total is the
 same (about 75 to 100 s per sentence either way), so the rebuild keeps `--jobs 4`.
+
+
+## 53. Two takes, the first codebook made anew, and how noisy the position line is
+
+**Two takes with the same settings** (47 dev sentences; the second take differs only in its seed, `rebuild.py --seed 1`).
+The seed alone moves the lines about as much as most settings tried so far:
+
+| 47 dev sentences | pitch error | syllable height | syllable contour | CER IndicConformer / STT | WER IndicConformer / STT | UTMOS |
+|---|---|---|---|---|---|---|
+| first take | 222.4 | 0.642 | 2.69 | 0.0155 / 0.019 | 0.111 / 0.124 | 4.02 |
+| second take | 227.5 | 0.614 | 2.67 | 0.0186 / 0.019 | 0.122 / 0.117 | 4.05 |
+| the take closer to its own source | 223.0 | 0.625 | 2.68 | 0.0152 / 0.019 | 0.108 / 0.122 | 4.04 |
+
+* The second take's IndicConformer errors are surely higher by the bootstrap; nothing else differs surely.
+* Keeping, per sentence, the take whose pitch is closer to its own source (no recording used; 27 from the first take, 20
+  from the second) brings the pitch to 77.8 cents from the source, against 86.1 and 92.1, but against the recordings it
+  lands between the two takes, and no line beats the first take with any confidence. Not used: it doubles the time.
+
+**The first codebook made anew from the text and the source's pitch** (`rebuild.py --keep 0`, trial 7, six dev
+sentences, three female and three male, against the current settings on the same sentences):
+
+| six dev sentences | pitch from its own source | pitch error | syllable height | syllable contour | CER IndicConformer / STT | UTMOS |
+|---|---|---|---|---|---|---|
+| current (v1's first codebook kept) | 77 | 186 | 0.725 | 2.49 | 0.029 / 0.031 | 4.05 |
+| keep 0, pitch guidance 0 | 142 | 230 | 0.358 | 3.16 | 0.028 / 0.026 | 4.11 |
+| keep 0, pitch guidance 2 | 120 | 224 | 0.622 | 2.60 | 0.022 / 0.027 | 4.03 |
+| keep 0, no pitch | 282 | 321 | 0.289 | 3.38 | 0.031 / 0.026 | 4.08 |
+
+Without v1's first codebook the fill model says the words more as OmniVoice does (fewer errors on both recognizers), and
+the pitch input does steer the melody (282 cents from the source without it, 142 with it, 120 with pitch guidance 2), but
+far less closely than v1's own codes do. Trial 7 met the pitch input mostly in samples where the first codebook was
+visible, so it leans on the codes. Trial 10 practises this case: `train.py --blank_fill 0.5` hides codebook 0 all
+through in half of the rebuild samples, and codebooks 1-7 at a share drawn from 0.5 to 1.
+
+**The position line is close to its noise floor on 300 sentences.** It is the mean of 20 absolute gaps (five positions
+times four syllable features), and each gap is a difference of means with its own standard error. For a voice with no
+bias at all, the expected value is about 0.8 times the mean standard error: about 0.21 on these 300 sentences. v1's
+0.207 sits at that floor. Most of the noise is in the curvature of the syllables before a comma and before a full stop:
+standard errors 1.5 to 1.9 st and 0.8 st, and the system's curvature there correlates with the recording's at only 0.1,
+syllable by syllable. Of the newest version's 0.10 deficit, about 0.07 is in those two curvature cells; the rest is small
+but real word-medial biases (the male syllables 0.27 st high, which comes from the melody source).
+
+**The female sentence-end curvature does not repeat on the dev sentences.** On all 75 female dev sentences the source's
+last syllable before a full stop is 1.6 ± 1.3 st less curved than the speaker's (v1: +0.5 ± 1.9), against 2.2 st more on
+the 300 (section 52). A correction chosen on dev would go the other way, so none is made. (`MelodyCorrector(bend_pos=...)`
+adds a bend at named positions; written for this, not used.)

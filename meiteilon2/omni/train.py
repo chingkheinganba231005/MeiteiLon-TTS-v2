@@ -15,7 +15,10 @@
                              (rebuild.py --voiced_dir); --spot_fill R: in this share, at a few short random spots
                              (rebuild.py --fix_spots); --voiced_fill_grow N: the hidden unvoiced stretches reach 0 to N
                              frames (drawn per sample) into the voiced ones, so where codebook 0 is hidden does not tell
-                             where the voicing starts and stops (the pitch input does)
+                             where the voicing starts and stops (the pitch input does); --blank_fill R: in this share,
+                             codebook 0 is hidden after the prompt all through, and codebooks 1-7 at a share drawn from
+                             --blank_min to 1 (rebuild.py --keep 0: the first codebook made anew, from the text and the
+                             pitch input)
   --pitch                    give the model each frame's pitch (omni/pitch.py; the data from omni/pitch_data.py), a new
                              table that starts at zero and learns at --pitch_lr; --pitch_drop R: share of the samples
                              given no pitch; --pitch_kind mlp: a small network shared by all pitches instead of the
@@ -33,11 +36,13 @@ import logging
 import random
 
 
-def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0.0, voiced_grow: int = 0) -> None:
+def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0.0, voiced_grow: int = 0,
+                  blank_share: float = 0.0, blank_min: float = 0.5) -> None:
     """With probability `ratio` a training sample becomes the rebuild task: after the prompt, codebook 0 is all visible
     and a share (drawn from 0 to 1, as in OmniVoice's own masking) of codebooks 1-7 is hidden and learned. In
     `voiced_share` of those samples codebook 0 is hidden (and learned) where the clip is unvoiced, and in `spot_share` at
-    one to three random spots of 2 to 8 frames."""
+    one to three random spots of 2 to 8 frames. In `blank_share` codebook 0 is hidden all through and codebooks 1-7 at a
+    share drawn from `blank_min` to 1, so the melody has to come from the pitch input."""
     import numpy as np
     import torch
     from omnivoice.data.processor import OmniVoiceSampleProcessor
@@ -60,7 +65,13 @@ def fill_practice(ratio: float, voiced_share: float = 0.0, spot_share: float = 0
         n = true.shape[1] - p
         hide0 = torch.zeros(n, dtype=torch.bool)
         r = random.random()
-        if r < voiced_share and "pitch" in sample["label"]:
+        if r >= 1 - blank_share:  # the last share of the draw, so smaller shares leave the others where they were
+            hide0[:] = True
+            again = torch.rand(true[1:, p:].shape) < random.uniform(blank_min, 1.0)
+            new_ids[1:, p:], new_lab[1:, p:] = true[1:, p:], -100
+            new_ids[1:, p:][again] = self.audio_mask_id
+            new_lab[1:, p:][again] = true[1:, p:][again]
+        elif r < voiced_share and "pitch" in sample["label"]:
             pitch = np.asarray(sample["label"]["pitch"], np.float32).reshape(-1, STEPS)
             unv = ~voiced_from_pitch(pitch)
             g = random.randint(0, voiced_grow) if voiced_grow > 0 else 0
@@ -150,13 +161,15 @@ def main() -> None:
     ap.add_argument("--voiced_fill", type=float, default=0.0)
     ap.add_argument("--spot_fill", type=float, default=0.0)
     ap.add_argument("--voiced_fill_grow", type=int, default=0)
+    ap.add_argument("--blank_fill", type=float, default=0.0)
+    ap.add_argument("--blank_min", type=float, default=0.5)
     ap.add_argument("--pitch", action="store_true")
     ap.add_argument("--pitch_lr", type=float, default=1e-3)
     ap.add_argument("--pitch_drop", type=float, default=0.1)
     ap.add_argument("--pitch_kind", choices=("table", "mlp"), default="table")
     a = ap.parse_args()
     if a.fill_ratio:
-        fill_practice(a.fill_ratio, a.voiced_fill, a.spot_fill, a.voiced_fill_grow)
+        fill_practice(a.fill_ratio, a.voiced_fill, a.spot_fill, a.voiced_fill_grow, a.blank_fill, a.blank_min)
     if a.pitch:
         pitch_practice(a.pitch_drop)
         pitch_optimizer(a.pitch_lr)

@@ -173,18 +173,29 @@ def tilt(pos: list[str], fall: dict, n_points: int) -> np.ndarray:
     return np.array([fall.get(q, 0.0) for q in pos], np.float32)[:, None] * ramp[None, :]
 
 
+def bend(pos: list[str], amount: dict, n_points: int) -> np.ndarray:
+    """[S, n_points] semitones: amount[position] times the centred square of each point's place in the syllable (the
+    curvature term of `tone.features`), so a negative amount takes a hollow out of the syllables at that position and a
+    positive one puts it in (0 at positions not named)."""
+    q = (np.arange(n_points) + 0.5) / n_points - 0.5
+    q2 = (q ** 2 - (q ** 2).mean()).astype(np.float32)
+    return np.array([amount.get(p, 0.0) for p in pos], np.float32)[:, None] * q2[None, :]
+
+
 class MelodyCorrector:
     """`V1TTS.melody_source`: what to add to v1's plan, in the plan's units."""
 
     def __init__(self, path: str | Path, strength: float = 1.0, tone_shift: float = 0.0, height: float = 1.0,
-                 shape_pos: dict | None = None, tilt_pos: dict | None = None):
+                 shape_pos: dict | None = None, tilt_pos: dict | None = None, bend_pos: dict | None = None):
         """tone_shift 1 takes out the network's average push per tone class (v1's voice already makes that
         contrast, so adding it again overdoes the tones); 0 keeps it. strength scales the rest of the change, and
         height scales the part of it that moves whole syllables up or down (v1's voice already places those well).
         shape_pos scales the change inside each syllable by the syllable's position (`eval.tone.positions` names, such
         as {"word-initial": 0.0}); positions not named keep 1. tilt_pos adds a fall of that many semitones across each
         syllable at the named positions, first point to last (such as {"before full stop": 1.0}): the rebuild lifts the
-        end of the male voice's phrase-final syllables, and a source that falls more there makes up for it."""
+        end of the male voice's phrase-final syllables, and a source that falls more there makes up for it. bend_pos adds
+        that much curvature (`bend`) to the syllables at the named positions: v1's female last syllable before a full stop
+        is more hollow than the speaker's."""
         import torch
 
         from ..eval.tone import LEXICON
@@ -202,6 +213,7 @@ class MelodyCorrector:
         self.height = height
         self.shape_pos = dict(shape_pos or {})
         self.tilt_pos = dict(tilt_pos or {})
+        self.bend_pos = dict(bend_pos or {})
         self.class_mean = {int(k): float(v) for k, v in zip(d.get("class_ids", []), d.get("class_mean", []))}
         if tone_shift and not self.class_mean:
             raise ValueError(f"{path} has no class means: run `python -m meiteilon2.tone.melody classes`")
@@ -228,6 +240,8 @@ class MelodyCorrector:
         d = self.strength * (shape + self.height * p["level"]) + (1 - self.tone_shift) * p["push"]
         if self.tilt_pos:
             d = d + tilt(p["pos"], self.tilt_pos, d.shape[1])
+        if self.bend_pos:
+            d = d + bend(p["pos"], self.bend_pos, d.shape[1])
         return (d - d.mean()) / ST_PER_UNIT
 
 
